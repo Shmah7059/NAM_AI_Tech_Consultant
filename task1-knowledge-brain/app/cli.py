@@ -11,6 +11,18 @@ from app.config import Settings, get_settings
 from app.crawl.db import CrawlDatabase
 from app.crawl.fetcher import PoliteFetcher
 from app.crawl.runner import CrawlRunner, is_local_url
+from app.memory.embeddings import FastEmbedProvider
+from app.memory.index import MemoryIndexer
+from app.memory.vision import (
+    AnthropicVisionClient,
+    FixtureVisionClient,
+    VisionCaptioner,
+    VisionClientProtocol,
+)
+from app.plumbing.llm_logger import LLMCallLogger
+from app.plumbing.pricing import load_pricing
+from app.plumbing.prompt_registry import PromptRegistry
+from app.plumbing.spend_guard import SpendGuard
 
 
 def _has_real_contact_email(settings: Settings) -> bool:
@@ -103,6 +115,77 @@ async def _run_status(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _run_index(args: argparse.Namespace) -> int:
+    get_settings.cache_clear()
+    settings = get_settings()
+    db_path = Path(args.db_path) if args.db_path else settings.kb_db_path
+    embedding_model = args.embedding_model or settings.embedding_model
+    pricing = load_pricing(settings.pricing_path)
+    logger = LLMCallLogger(settings.llm_log_db_path)
+    guard = SpendGuard(logger=logger, max_spend_inr=settings.max_spend_inr)
+    registry = PromptRegistry(settings.prompts_dir)
+
+    vision_client: VisionClientProtocol
+    if args.offline_fixture:
+        vision_client = FixtureVisionClient()
+    else:
+        if not settings.anthropic_api_key.strip():
+            print(
+                "ERROR: Live image captioning requires ANTHROPIC_API_KEY in .env "
+                "(or pass --offline-fixture for fixture testing).",
+                file=sys.stderr,
+            )
+            return 2
+        vision_client = AnthropicVisionClient(
+            api_key=settings.anthropic_api_key,
+            timeout_s=settings.vision_timeout_s,
+        )
+
+    captioner = VisionCaptioner(
+        kb_db_path=db_path,
+        client=vision_client,
+        pricing=pricing,
+        usd_inr=settings.usd_inr,
+        llm_logger=logger,
+        spend_guard=guard,
+        prompt_registry=registry,
+        model=settings.model_fast,
+        concurrency=settings.vision_concurrency,
+        max_attempts=settings.vision_max_attempts,
+    )
+    embedder = FastEmbedProvider(
+        model_name=embedding_model,
+        cache_dir=settings.fastembed_cache_dir,
+    )
+    indexer = MemoryIndexer(
+        db_path=db_path,
+        embedder=embedder,
+        captioner=captioner,
+    )
+    summary = await indexer.index_all(
+        run_id=f"index-{embedding_model.split('/')[-1]}",
+        include_captions=not args.no_captions,
+    )
+    print(
+        json.dumps(
+            {
+                "articles_indexed": summary.articles_indexed,
+                "articles_skipped_removed": summary.articles_skipped_removed,
+                "text_chunks": summary.text_chunks,
+                "image_chunks": summary.image_chunks,
+                "images_captioned_new": summary.images_captioned_new,
+                "images_cache_hits": summary.images_cache_hits,
+                "images_skipped_decorative": summary.images_skipped_decorative,
+                "caption_cost_inr": summary.caption_cost_inr,
+                "cost_per_100_images_inr": summary.cost_per_100_images_inr,
+                "embedding_model": embedding_model,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kb", description="Task 1 Knowledge Brain CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -123,6 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     status_p = sub.add_parser("status", help="Show crawl database counts and recent runs")
     status_p.add_argument("--db-path", type=str, default=None)
+
+    index_p = sub.add_parser("index", help="Caption images, chunk articles, and build search index")
+    index_p.add_argument("--db-path", type=str, default=None)
+    index_p.add_argument("--embedding-model", type=str, default=None)
+    index_p.add_argument("--no-captions", action="store_true")
+    index_p.add_argument("--offline-fixture", action="store_true")
     return parser
 
 
@@ -133,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_crawl(args))
     if args.command == "status":
         return asyncio.run(_run_status(args))
+    if args.command == "index":
+        return asyncio.run(_run_index(args))
     return 1
 
 

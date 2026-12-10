@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     crawl_timeout_s: float = Field(default=20.0, gt=0.0)
     crawl_kill_switch_file: str = "crawl.stop"
 
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    enable_rerank: bool = False
+    vision_concurrency: int = Field(default=4, ge=1, le=4)
+    vision_max_attempts: int = Field(default=4, ge=1)
+    vision_timeout_s: float = Field(default=30.0, gt=0.0)
+    fastembed_cache_dir: Path | None = None
+
     data_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data")
     pricing_path: Path = Field(default_factory=lambda: _default_repo_root() / "pricing.json")
     prompts_dir: Path = Field(default_factory=lambda: _default_repo_root() / "prompts")
@@ -99,6 +106,7 @@ def get_settings() -> Settings:
     """Return cached startup-validated settings."""
     env_file = os.environ.get("ENV_FILE")
     if env_file:
+
         class _EnvSettings(Settings):
             model_config = SettingsConfigDict(
                 env_file=env_file,

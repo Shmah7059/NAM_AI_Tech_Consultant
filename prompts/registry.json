@@ -11,6 +11,28 @@
           "changelog": "Initial foundation fixture prompt for registry and schema tests."
         }
       }
+    },
+    "image_caption": {
+      "active_version": "v1",
+      "description": "Structured Claude Vision captioning prompt for help-center screenshots.",
+      "versions": {
+        "v1": {
+          "file": "image_caption/v1.md",
+          "created_at": "2026-12-10",
+          "changelog": "Initial structured vision caption prompt with untrusted-data isolation and decorative flag."
+        }
+      }
+    },
+    "rerank": {
+      "active_version": "v1",
+      "description": "Optional Claude reranker for search passages (off by default).",
+      "versions": {
+        "v1": {
+          "file": "rerank/v1.md",
+          "created_at": "2026-12-10",
+          "changelog": "Initial optional search passage rerank prompt."
+        }
+      }
     }
   }
 }
