@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     """Startup-validated configuration for Task 1 (Knowledge Brain)."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(_default_repo_root() / ".env"), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     usd_inr: float = Field(default=85.0, gt=0.0)
     max_spend_inr: float = Field(default=500.0, gt=0.0)
     crawl_contact_email: str = "you@example.com"
+    crawl_sitemap_url: str = "https://support.brilliantdirectories.com/support/sitemap.xml"
+    crawl_min_delay_s: float = Field(default=1.5, ge=0.0)
+    crawl_max_delay_s: float = Field(default=3.0, ge=0.0)
+    crawl_concurrency: int = Field(default=2, ge=1, le=2)
+    crawl_batch_size: int = Field(default=40, ge=1)
+    crawl_batch_pause_s: float = Field(default=5.0, ge=0.0)
+    crawl_max_attempts: int = Field(default=4, ge=1)
+    crawl_timeout_s: float = Field(default=20.0, gt=0.0)
+    crawl_kill_switch_file: str = "crawl.stop"
 
     data_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data")
     pricing_path: Path = Field(default_factory=lambda: _default_repo_root() / "pricing.json")
@@ -71,6 +80,18 @@ class Settings(BaseSettings):
     @property
     def llm_log_db_path(self) -> Path:
         return self.data_dir / "llm_calls.sqlite"
+
+    @property
+    def kb_db_path(self) -> Path:
+        return self.data_dir / "kb.sqlite"
+
+    @property
+    def images_dir(self) -> Path:
+        return self.data_dir / "images"
+
+    @property
+    def kill_switch_path(self) -> Path:
+        return self.data_dir / self.crawl_kill_switch_file
 
 
 @lru_cache(maxsize=1)

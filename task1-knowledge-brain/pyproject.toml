@@ -17,7 +17,12 @@ dependencies = [
   "aiosqlite>=0.20.0",
   "pyyaml>=6.0.2",
   "jsonschema>=4.23.0",
+  "beautifulsoup4>=4.12.3",
+  "pillow>=11.0.0",
 ]
+
+[project.scripts]
+kb = "app.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -27,12 +32,13 @@ dev = [
   "ruff>=0.9.0",
   "types-PyYAML>=6.0.12",
   "types-jsonschema>=4.23.0",
+  "types-beautifulsoup4>=4.12.0",
   "openapi-core>=0.19.4",
   "openapi-spec-validator>=0.7.1",
 ]
 
 [tool.setuptools]
-packages = ["app", "app.plumbing", "mock"]
+packages = ["app", "app.plumbing", "app.crawl", "mock"]
 
 [tool.mypy]
 python_version = "3.12"
