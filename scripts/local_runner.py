@@ -8,17 +8,25 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import IO
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TASK1_DIR = REPO_ROOT / "task1-knowledge-brain"
 TASK2_DIR = REPO_ROOT / "task2-inbox-agent"
 TASK3_DIR = REPO_ROOT / "task3-scope-of-work"
 DATA_DIR = REPO_ROOT / "data"
+LOGS_DIR = DATA_DIR / "logs"
 PIDS_FILE = DATA_DIR / "local_pids.json"
+
+
+def _ensure_line_buffered_stdout() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
 
 
 def _venv_bin(task_dir: Path, exe: str) -> str:
@@ -184,35 +192,37 @@ def _wait_for_http(url: str, timeout_s: float = 20.0) -> tuple[int, str]:
                 return int(resp.status), resp.read().decode("utf-8")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_err = str(exc)
-            time.sleep(0.3)
+            time.sleep(0.25)
     raise TimeoutError(f"Timed out waiting for {url}: {last_err}")
 
 
-def _terminate_procs(procs: list[subprocess.Popen[bytes]]) -> None:
-    for proc in procs:
+def _terminate_procs(
+    procs: list[tuple[str, subprocess.Popen[bytes], Path]],
+    log_handles: list[IO[bytes]],
+) -> None:
+    # Terminate directly without blocking on external OS helpers; close child log FDs afterwards.
+    for name, proc, _ in procs:
         if proc.poll() is None:
-            if os.name == "nt":
-                subprocess.run(
-                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
-            else:
-                proc.terminate()
-    deadline = time.monotonic() + 5.0
-    for proc in procs:
-        while proc.poll() is None and time.monotonic() < deadline:
-            time.sleep(0.1)
+            proc.terminate()
+    for name, proc, _ in procs:
         if proc.poll() is None:
-            proc.kill()
+            try:
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3.0)
+        print(f"Stopped {name} (pid={proc.pid}, returncode={proc.returncode})")
+    for handle in log_handles:
+        handle.close()
 
 
 def _service_specs(env: dict[str, str]) -> list[tuple[str, list[str], Path, list[str]]]:
     node_exe = shutil.which("node") or "node"
-    tsx_cli = TASK2_DIR / "node_modules" / "tsx" / "dist" / "cli.mjs"
-    if not tsx_cli.exists():
-        raise FileNotFoundError(f"Missing {tsx_cli}. Run npm install in task2-inbox-agent.")
+    dist_entry = TASK2_DIR / "dist" / "src" / "index.js"
+    if not dist_entry.exists():
+        rc = _run_step("Task 2 Build", [_npm_exe(), "run", "build"], TASK2_DIR, env)
+        if rc != 0:
+            raise RuntimeError("Failed to build task2-inbox-agent before startup")
     return [
         (
             "task1",
@@ -229,7 +239,7 @@ def _service_specs(env: dict[str, str]) -> list[tuple[str, list[str], Path, list
         ),
         (
             "task2",
-            [node_exe, "--no-warnings", str(tsx_cli), "src/index.ts"],
+            [node_exe, "--no-warnings", str(dist_entry)],
             TASK2_DIR,
             ["http://127.0.0.1:8002/health"],
         ),
@@ -251,16 +261,33 @@ def _service_specs(env: dict[str, str]) -> list[tuple[str, list[str], Path, list
 
 def cmd_up_local(env: dict[str, str], *, verify_health: bool, detach: bool) -> int:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    # Build Task 2 upfront when running locally so node executes a single direct process.
+    rc = _run_step("Task 2 Build", [_npm_exe(), "run", "build"], TASK2_DIR, env)
+    if rc != 0:
+        return rc
+
     specs = _service_specs(env)
-    procs: list[subprocess.Popen[bytes]] = []
+    procs: list[tuple[str, subprocess.Popen[bytes], Path]] = []
+    log_handles: list[IO[bytes]] = []
     pid_map: dict[str, int] = {}
 
     try:
         for name, cmd, cwd, _ in specs:
-            proc = subprocess.Popen(cmd, cwd=str(cwd), env=env)
-            procs.append(proc)
+            log_path = LOGS_DIR / f"{name}.log"
+            log_handle = log_path.open("wb")
+            log_handles.append(log_handle)
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(cwd),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+            )
+            procs.append((name, proc, log_path))
             pid_map[name] = proc.pid
-            print(f"Started {name} (pid={proc.pid})")
+            print(f"Started {name} (pid={proc.pid}, log={log_path})")
 
         PIDS_FILE.write_text(json.dumps(pid_map, indent=2), encoding="utf-8")
 
@@ -278,22 +305,35 @@ def cmd_up_local(env: dict[str, str], *, verify_health: bool, detach: bool) -> i
 
         print("All 3 services running. Press Ctrl+C to stop.")
         while True:
-            for proc in procs:
+            for name, proc, log_path in procs:
                 if proc.poll() is not None:
-                    print(f"Service pid={proc.pid} exited with code {proc.returncode}")
+                    print(f"Service {name} (pid={proc.pid}) exited with code {proc.returncode}")
+                    print(log_path.read_text(encoding="utf-8", errors="replace"))
                     return proc.returncode or 1
             time.sleep(0.5)
+    except Exception as exc:
+        print(f"Startup failure: {exc}")
+        for name, proc, log_path in procs:
+            print(f"--- {name} (pid={proc.pid}, rc={proc.poll()}) ---")
+            if log_path.exists():
+                print(log_path.read_text(encoding="utf-8", errors="replace"))
+        return 1
     except KeyboardInterrupt:
         print("\nInterrupted; shutting down local services...")
         return 0
     finally:
         if not detach:
-            _terminate_procs(procs)
-            if PIDS_FILE.exists():
-                PIDS_FILE.unlink()
+            _terminate_procs(procs, log_handles)
+            PIDS_FILE.unlink(missing_ok=True)
+        else:
+            for handle in log_handles:
+                handle.close()
 
 
 def cmd_mock_kb(env: dict[str, str], *, verify_health: bool) -> int:
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOGS_DIR / "mock-kb.log"
+    log_handle = log_path.open("wb")
     cmd = [
         _venv_bin(TASK1_DIR, "uvicorn"),
         "mock.server:app",
@@ -302,7 +342,14 @@ def cmd_mock_kb(env: dict[str, str], *, verify_health: bool) -> int:
         "--port",
         "8011",
     ]
-    proc = subprocess.Popen(cmd, cwd=str(TASK1_DIR), env=env)
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(TASK1_DIR),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+    )
     try:
         for url in ("http://127.0.0.1:8011/health", "http://127.0.0.1:8011/v1/health"):
             status, body = _wait_for_http(url, timeout_s=20.0)
@@ -311,11 +358,18 @@ def cmd_mock_kb(env: dict[str, str], *, verify_health: bool) -> int:
             return 0
         print("Mock KB server running on http://127.0.0.1:8011. Press Ctrl+C to stop.")
         return proc.wait()
+    except Exception as exc:
+        print(f"Mock KB startup failure: {exc}")
+        if log_path.exists():
+            print(log_path.read_text(encoding="utf-8", errors="replace"))
+        return 1
     except KeyboardInterrupt:
         return 0
     finally:
         if verify_health or proc.poll() is None:
-            _terminate_procs([proc])
+            _terminate_procs([("mock-kb", proc, log_path)], [log_handle])
+        else:
+            log_handle.close()
 
 
 def cmd_down() -> int:
@@ -330,18 +384,20 @@ def cmd_down() -> int:
                     ["taskkill", "/PID", str(pid), "/T", "/F"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    timeout=3.0,
                     check=False,
                 )
             else:
                 os.kill(int(pid), signal.SIGTERM)
             print(f"Stopped {name} (pid={pid})")
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
             pass
     PIDS_FILE.unlink(missing_ok=True)
     return 0
 
 
 def main() -> int:
+    _ensure_line_buffered_stdout()
     parser = argparse.ArgumentParser(description="AI Tech Consultant local runner")
     sub = parser.add_subparsers(dest="command", required=True)
 
