@@ -162,6 +162,67 @@ textarea {
   background: var(--accent-hover);
 }
 
+.btn:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+}
+
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.freshness-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 18px 0 28px;
+}
+
+.freshness-counts div {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.freshness-counts dt,
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.freshness-counts dd {
+  margin: 3px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+th,
+td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.failure-list {
+  overflow-wrap: anywhere;
+}
+
 .btn-secondary {
   background: #ffffff;
   color: var(--text);

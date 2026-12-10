@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -10,7 +11,7 @@ import aiosqlite
 import numpy as np
 from pydantic import BaseModel, Field
 
-from app.crawl.db import CrawlDatabase
+from app.crawl.db import CrawlDatabase, ImageRecord
 from app.memory.chunker import ChunkRecord, ImageChunkInput, chunk_article
 from app.memory.embeddings import EmbeddingProvider
 from app.memory.vision import (
@@ -133,6 +134,27 @@ class ImageMetadataRecord(BaseModel):
     alt_text: str
     caption: str
     position: str
+
+
+class AtomicPageSwapSpec(BaseModel):
+    """Validated page fields committed atomically alongside prepared chunks & vectors."""
+
+    url: str
+    kind: Literal["article", "folder", "category", "other"] = "article"
+    article_id: str
+    title: str
+    category: str
+    folder: str
+    markdown: str
+    breadcrumbs: list[str]
+    content_hash: str
+    raw_html: str
+    etag: str | None = None
+    last_modified: str | None = None
+    sitemap_lastmod: str | None = None
+    updated_at_source: str | None = None
+    fetched_at: str
+    run_id: str
 
 
 class IndexRunSummary(BaseModel):
@@ -399,21 +421,138 @@ class MemoryIndex:
     async def set_article_status(
         self, article_id: str, status: Literal["active", "removed"]
     ) -> None:
-        """Mark all chunks for an article active/removed and purge removed rows from FTS5."""
+        """Mark article chunks active/removed, delete removed vectors, and purge FTS5."""
         await self.init_schema()
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute("BEGIN")
             try:
-                await db.execute(
-                    "UPDATE chunks SET status = ? WHERE article_id = ?",
-                    (status, article_id),
-                )
                 if status == "removed":
+                    await self._remove_article_chunks(db, article_id)
+                else:
                     await db.execute(
-                        "DELETE FROM chunks_fts WHERE chunk_id IN "
-                        "(SELECT chunk_id FROM chunks WHERE article_id = ?)",
-                        (article_id,),
+                        "UPDATE chunks SET status = ? WHERE article_id = ?",
+                        (status, article_id),
                     )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+                raise
+
+    @staticmethod
+    async def _remove_article_chunks(db: aiosqlite.Connection, article_id: str) -> None:
+        await db.execute(
+            "DELETE FROM chunks_fts WHERE chunk_id IN "
+            "(SELECT chunk_id FROM chunks WHERE article_id = ?)",
+            (article_id,),
+        )
+        await db.execute(
+            "UPDATE chunks SET status = 'removed', embedding_blob = X'', updated_at = ? "
+            "WHERE article_id = ?",
+            (datetime.now(tz=UTC).isoformat(), article_id),
+        )
+
+    async def atomic_remove_article(
+        self,
+        *,
+        url: str,
+        article_id: str,
+        checkpoint: Callable[[aiosqlite.Connection], Awaitable[None]],
+    ) -> None:
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            await db.execute(
+                "UPDATE pages SET status = 'removed', error = NULL WHERE url = ?", (url,)
+            )
+            await self._remove_article_chunks(db, article_id)
+            await checkpoint(db)
+            await db.commit()
+
+    async def atomic_swap_page_and_chunks(
+        self,
+        *,
+        page: AtomicPageSwapSpec,
+        chunks: list[ChunkRecord],
+        embedding_model: str,
+        vectors: list[list[float]],
+        images: list[ImageRecord],
+        checkpoint: Callable[[aiosqlite.Connection], Awaitable[None]],
+    ) -> None:
+        """Swap parsed page row, old chunks/vectors, and replacement chunks in ONE transaction."""
+        if len(chunks) != len(vectors):
+            raise ValueError("chunks and vectors must have identical length")
+        now = datetime.now(tz=UTC).isoformat()
+
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                await db.execute(
+                    """
+                    INSERT INTO pages (
+                        url, kind, category, folder, article_id, title, status,
+                        etag, last_modified, sitemap_lastmod, content_hash, raw_html,
+                        markdown, breadcrumbs_json, updated_at_source, fetched_at,
+                        attempts, error, last_run_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'parsed', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?)
+                    ON CONFLICT(url) DO UPDATE SET
+                        kind = excluded.kind,
+                        category = excluded.category,
+                        folder = excluded.folder,
+                        article_id = excluded.article_id,
+                        title = excluded.title,
+                        status = 'parsed',
+                        etag = excluded.etag,
+                        last_modified = excluded.last_modified,
+                        sitemap_lastmod = COALESCE(excluded.sitemap_lastmod, pages.sitemap_lastmod),
+                        content_hash = excluded.content_hash,
+                        raw_html = excluded.raw_html,
+                        markdown = excluded.markdown,
+                        breadcrumbs_json = excluded.breadcrumbs_json,
+                        updated_at_source = COALESCE(
+                            excluded.updated_at_source, excluded.sitemap_lastmod
+                        ),
+                        fetched_at = excluded.fetched_at,
+                        attempts = pages.attempts + 1,
+                        error = NULL,
+                        last_run_id = excluded.last_run_id
+                    """,
+                    (
+                        page.url,
+                        page.kind,
+                        page.category,
+                        page.folder,
+                        page.article_id,
+                        page.title,
+                        page.etag,
+                        page.last_modified,
+                        page.sitemap_lastmod,
+                        page.content_hash,
+                        page.raw_html,
+                        page.markdown,
+                        json.dumps(page.breadcrumbs),
+                        page.updated_at_source,
+                        page.fetched_at,
+                        page.run_id,
+                    ),
+                )
+                await db.execute(
+                    "DELETE FROM chunks_fts WHERE chunk_id IN "
+                    "(SELECT chunk_id FROM chunks WHERE article_id = ?)",
+                    (page.article_id,),
+                )
+                await db.execute("DELETE FROM chunks WHERE article_id = ?", (page.article_id,))
+
+                for chunk, vec in zip(chunks, vectors, strict=True):
+                    await self._insert_chunk_row(
+                        db,
+                        chunk=chunk,
+                        embedding_model=embedding_model,
+                        vector=vec,
+                        now=now,
+                    )
+                await db.execute("DELETE FROM images WHERE page_url = ?", (page.url,))
+                for image in images:
+                    await CrawlDatabase.write_image(db, image)
+                await checkpoint(db)
                 await db.commit()
             except Exception:
                 await db.rollback()

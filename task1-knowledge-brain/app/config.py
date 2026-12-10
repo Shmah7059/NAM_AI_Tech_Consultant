@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     crawl_timeout_s: float = Field(default=20.0, gt=0.0)
     crawl_kill_switch_file: str = "crawl.stop"
 
+    enable_daily_sync: bool = False
+    daily_sync_interval_s: float = Field(default=86400.0, gt=0.0)
+    sync_shrink_threshold: float = Field(default=0.20, ge=0.0, le=1.0)
+    sync_revalidate_threshold: int = Field(default=100, ge=0)
+    sync_min_baseline_articles: int = Field(default=21, ge=1)
+
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     retrieval_default_mode: Literal["hybrid", "dense", "keyword"] = "hybrid"
     enable_rerank: bool = False

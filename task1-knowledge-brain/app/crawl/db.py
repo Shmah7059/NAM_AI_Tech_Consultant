@@ -409,42 +409,46 @@ class CrawlDatabase:
 
     async def upsert_image(self, image: ImageRecord) -> None:
         async with aiosqlite.connect(self.db_path) as db:
-            await db.execute(
-                """
-                INSERT INTO images (
-                    article_id, page_url, image_url, sha256, file_path,
-                    nearest_heading, paragraph_index, alt_text, width, height,
-                    status, error, fetched_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(article_id, image_url) DO UPDATE SET
-                    sha256 = excluded.sha256,
-                    file_path = excluded.file_path,
-                    nearest_heading = excluded.nearest_heading,
-                    paragraph_index = excluded.paragraph_index,
-                    alt_text = excluded.alt_text,
-                    width = excluded.width,
-                    height = excluded.height,
-                    status = excluded.status,
-                    error = excluded.error,
-                    fetched_at = excluded.fetched_at
-                """,
-                (
-                    image.article_id,
-                    image.page_url,
-                    image.image_url,
-                    image.sha256,
-                    image.file_path,
-                    image.nearest_heading,
-                    image.paragraph_index,
-                    image.alt_text,
-                    image.width,
-                    image.height,
-                    image.status,
-                    image.error,
-                    _now_iso(),
-                ),
-            )
+            await self.write_image(db, image)
             await db.commit()
+
+    @staticmethod
+    async def write_image(db: aiosqlite.Connection, image: ImageRecord) -> None:
+        await db.execute(
+            """
+            INSERT INTO images (
+                article_id, page_url, image_url, sha256, file_path,
+                nearest_heading, paragraph_index, alt_text, width, height,
+                status, error, fetched_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(article_id, image_url) DO UPDATE SET
+                sha256 = excluded.sha256,
+                file_path = excluded.file_path,
+                nearest_heading = excluded.nearest_heading,
+                paragraph_index = excluded.paragraph_index,
+                alt_text = excluded.alt_text,
+                width = excluded.width,
+                height = excluded.height,
+                status = excluded.status,
+                error = excluded.error,
+                fetched_at = excluded.fetched_at
+            """,
+            (
+                image.article_id,
+                image.page_url,
+                image.image_url,
+                image.sha256,
+                image.file_path,
+                image.nearest_heading,
+                image.paragraph_index,
+                image.alt_text,
+                image.width,
+                image.height,
+                image.status,
+                image.error,
+                _now_iso(),
+            ),
+        )
 
     async def finish_run(
         self,

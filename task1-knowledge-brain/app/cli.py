@@ -11,6 +11,8 @@ from app.config import Settings, get_settings
 from app.crawl.db import CrawlDatabase
 from app.crawl.fetcher import PoliteFetcher
 from app.crawl.runner import CrawlRunner, is_local_url
+from app.crawl.service import sync_knowledge_base
+from app.crawl.sync import SyncAlreadyRunningError
 from app.memory.embeddings import FastEmbedProvider
 from app.memory.index import MemoryIndexer
 from app.memory.vision import (
@@ -186,6 +188,42 @@ async def _run_index(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _run_sync(args: argparse.Namespace) -> int:
+    get_settings.cache_clear()
+    settings = get_settings()
+    sitemap_url = args.sitemap_url or settings.crawl_sitemap_url
+    if not is_local_url(sitemap_url) and not _has_real_contact_email(settings):
+        print(
+            "ERROR: Live sync requires a real CRAWL_CONTACT_EMAIL set in .env or environment "
+            "(not the placeholder you@example.com).",
+            file=sys.stderr,
+        )
+        return 2
+
+    db_path = Path(args.db_path) if args.db_path else settings.kb_db_path
+    images_dir = Path(args.images_dir) if args.images_dir else settings.images_dir
+    embedder = FastEmbedProvider(
+        model_name=settings.embedding_model,
+        cache_dir=settings.fastembed_cache_dir,
+    )
+    try:
+        outcome = await sync_knowledge_base(
+            settings,
+            embedder=embedder,
+            sitemap_url=sitemap_url,
+            db_path=db_path,
+            images_dir=images_dir,
+            resume=args.resume,
+            revalidate_all=args.revalidate_all,
+        )
+    except SyncAlreadyRunningError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    print(outcome.model_dump_json(indent=2))
+    return 1 if outcome.status == "failed" else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kb", description="Task 1 Knowledge Brain CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -212,6 +250,13 @@ def build_parser() -> argparse.ArgumentParser:
     index_p.add_argument("--embedding-model", type=str, default=None)
     index_p.add_argument("--no-captions", action="store_true")
     index_p.add_argument("--offline-fixture", action="store_true")
+
+    sync_p = sub.add_parser("sync", help="Refresh a previously completed Knowledge Brain crawl")
+    sync_p.add_argument("--sitemap-url", type=str, default=None)
+    sync_p.add_argument("--db-path", type=str, default=None)
+    sync_p.add_argument("--images-dir", type=str, default=None)
+    sync_p.add_argument("--resume", action="store_true")
+    sync_p.add_argument("--revalidate-all", action="store_true")
     return parser
 
 
@@ -224,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_status(args))
     if args.command == "index":
         return asyncio.run(_run_index(args))
+    if args.command == "sync":
+        return asyncio.run(_run_sync(args))
     return 1
 
 

@@ -1,0 +1,70 @@
+<section id="freshness-panel" class="card">
+  <div class="section-heading">
+    <div>
+      <h1>Knowledge Base freshness</h1>
+      <p class="subtitle">Snapshot updated {{ freshness.kb_snapshot_at or "not available yet" }}.</p>
+    </div>
+    <form hx-post="/ui/sync" hx-target="#freshness-panel" hx-swap="outerHTML">
+      <button class="btn" type="submit" {% if not sync_enabled %}disabled{% endif %}>
+        Sync now
+      </button>
+    </form>
+  </div>
+
+  {% if sync_message %}
+  <div class="notice-banner" role="status">{{ sync_message }}</div>
+  {% endif %}
+  {% if not sync_enabled %}
+  <div class="notice-banner" role="status">
+    Sync becomes available after a complete crawl for this help center. Empty and limited sample databases stay protected.
+  </div>
+  {% endif %}
+
+  <dl class="freshness-counts">
+    <div><dt>Active articles</dt><dd>{{ freshness.counts.active_articles }}</dd></div>
+    <div><dt>Removed articles</dt><dd>{{ freshness.counts.removed_articles }}</dd></div>
+    <div><dt>Failed pages</dt><dd>{{ freshness.counts.failed_pages }}</dd></div>
+    <div><dt>Indexed chunks</dt><dd>{{ freshness.counts.chunks }}</dd></div>
+    <div><dt>Saved images</dt><dd>{{ freshness.counts.images }}</dd></div>
+  </dl>
+
+  <h2>Sync history</h2>
+  {% if freshness.history %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Started</th><th>Status</th><th>Added</th><th>Updated</th><th>Removed</th><th>Failed</th><th>Details</th></tr></thead>
+      <tbody>
+      {% for run in freshness.history %}
+        <tr>
+          <td>{{ run.started_at }}</td>
+          <td>{{ "In progress" if not run.finished_at else run.status }}</td>
+          <td>{{ run.added }}</td><td>{{ run.updated }}</td><td>{{ run.removed }}</td>
+          <td>{{ sync_failure_counts.get(run.run_id, 0) }}</td>
+          <td>{{ run.notes or "" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No sync runs have been recorded.</p>
+  {% endif %}
+
+  {% if sync_failures %}
+  <h2>Failed sync items</h2>
+  <ul class="failure-list">
+    {% for failure in sync_failures %}
+      <li><code>{{ failure.url }}</code> — {{ failure.error }} <span class="muted">({{ failure.run_id }})</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if freshness.failed_pages %}
+  <h2>Failed crawl pages</h2>
+  <ul class="failure-list">
+    {% for failure in freshness.failed_pages %}
+      <li><code>{{ failure.url }}</code> — {{ failure.error }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

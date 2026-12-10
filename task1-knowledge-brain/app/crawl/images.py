@@ -3,11 +3,12 @@ from __future__ import annotations
 import hashlib
 from io import BytesIO
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import urlparse
 
 from PIL import Image
 
-from app.crawl.db import CrawlDatabase, ImageRecord
+from app.crawl.db import ImageRecord
 from app.crawl.fetcher import PoliteFetcher
 from app.crawl.parser import ImageCandidate
 
@@ -92,13 +93,17 @@ def _detect_image_metadata(
     return width, height, ext
 
 
+class ImageStore(Protocol):
+    async def upsert_image(self, image: ImageRecord) -> None: ...
+
+
 async def process_article_images(
     *,
     article_id: str,
     page_url: str,
     candidates: list[ImageCandidate],
     fetcher: PoliteFetcher,
-    db: CrawlDatabase,
+    db: ImageStore,
     images_dir: Path,
 ) -> int:
     """Download, filter, deduplicate by SHA-256, and persist content images safely."""

@@ -4,7 +4,7 @@ import base64
 import re
 import uuid
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import aiosqlite
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
@@ -14,10 +14,17 @@ from markupsafe import escape
 from starlette.responses import Response
 
 from app.answer.expert import ExpertTaskStatus, ExpertTaskStore
-from app.answer.pipeline import AnswerUpstreamError, ImageUploadInput
+from app.answer.pipeline import (
+    AnswerUpstreamError,
+    ImageUploadInput,
+    build_degraded_search_result,
+)
 from app.answer.router import AnswerRoutingMode
+from app.api.articles import FreshnessResponseModel, get_freshness
 from app.api.deps import ApiUpstreamUnavailableError, build_answer_pipeline
 from app.config import Settings, get_settings
+from app.crawl.service import sync_knowledge_base
+from app.crawl.sync import SyncAlreadyRunningError
 from app.memory.embeddings import EmbeddingProvider
 from app.memory.index import MemoryIndex
 
@@ -42,7 +49,12 @@ def _safe_render_markdown(markdown_text: str) -> str:
                 html_parts.append("</ul>")
                 in_list = False
             continue
-        if line.startswith("- "):
+        if line.startswith("&gt; "):
+            if in_list:
+                html_parts.append("</ul>")
+                in_list = False
+            html_parts.append(f'<blockquote class="notice-banner">{line[5:]}</blockquote>')
+        elif line.startswith("- "):
             if not in_list:
                 html_parts.append("<ul>")
                 in_list = True
@@ -92,6 +104,65 @@ def _detect_upload_media_type(
 router = APIRouter(tags=["ui"])
 
 
+async def _freshness_context(request: Request, settings: Settings) -> dict[str, Any]:
+    """Load contract-compatible freshness data and UI-only sync failure details."""
+    freshness = await get_freshness(request, settings.task1_api_key, settings)
+    async with aiosqlite.connect(settings.kb_db_path) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            """
+            SELECT run_id, COUNT(*) AS failure_count FROM sync_items
+            WHERE status = 'failed' GROUP BY run_id
+            """
+        ) as cursor:
+            failure_counts = {
+                str(row["run_id"]): int(row["failure_count"]) for row in await cursor.fetchall()
+            }
+        async with db.execute(
+            """
+            SELECT run_id, url, COALESCE(error, 'Unknown sync failure') AS error
+            FROM sync_items WHERE status = 'failed'
+            ORDER BY updated_at DESC LIMIT 25
+            """
+        ) as cursor:
+            failures = [dict(row) for row in await cursor.fetchall()]
+        async with db.execute(
+            """
+            SELECT 1 FROM crawl_runs
+            WHERE sitemap_url = ? AND status = 'completed'
+              AND target_limit IS NULL AND parsed_count > 0 LIMIT 1
+            """,
+            (settings.crawl_sitemap_url,),
+        ) as cursor:
+            full_crawl_exists = await cursor.fetchone() is not None
+
+    return {
+        "freshness": freshness,
+        "sync_failure_counts": failure_counts,
+        "sync_failures": failures,
+        "sync_enabled": (
+            full_crawl_exists
+            and freshness.counts.active_articles >= settings.sync_min_baseline_articles
+        ),
+        "fixture_llm_active": settings.use_fixture_llm,
+    }
+
+
+def _freshness_panel_response(
+    request: Request,
+    *,
+    freshness: FreshnessResponseModel,
+    context: dict[str, Any],
+    sync_message: str | None = None,
+) -> HTMLResponse:
+    """Render the same panel for initial load and after a manual sync."""
+    return _TEMPLATES.TemplateResponse(
+        request=request,
+        name="partials/freshness_panel.html",
+        context={**context, "sync_message": sync_message, "freshness": freshness},
+    )
+
+
 @router.get("/", response_class=HTMLResponse)
 @router.get("/chat", response_class=HTMLResponse)
 async def chat_page(
@@ -112,6 +183,56 @@ async def chat_page(
             "result": None,
             "error_message": None,
         },
+    )
+
+
+@router.get("/freshness", response_class=HTMLResponse)
+async def freshness_page(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> HTMLResponse:
+    context = await _freshness_context(request, settings)
+    return _TEMPLATES.TemplateResponse(
+        request=request,
+        name="freshness.html",
+        context={
+            "active_tab": "freshness",
+            "open_expert_count": await _open_expert_count(request),
+            **context,
+        },
+    )
+
+
+@router.post("/ui/sync", response_class=HTMLResponse)
+async def run_manual_sync(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> HTMLResponse:
+    embedder: EmbeddingProvider = request.app.state.embedder
+    sync_message: str
+    try:
+        outcome = await sync_knowledge_base(settings, embedder=embedder)
+        sync_message = (
+            f"Sync {outcome.status}: {outcome.added} added, {outcome.updated} updated, "
+            f"{outcome.removed} removed, {outcome.failed} failed. {outcome.notes}"
+        )
+    except SyncAlreadyRunningError:
+        sync_message = (
+            "A Knowledge Base sync is already running. Refresh this page to see its result."
+        )
+    except Exception as exc:
+        sync_message = (
+            f"Sync could not complete ({type(exc).__name__}). "
+            "Existing Knowledge Base content was preserved."
+        )
+    context = await _freshness_context(request, settings)
+    freshness = context.pop("freshness")
+    assert isinstance(freshness, FreshnessResponseModel)
+    return _freshness_panel_response(
+        request,
+        freshness=freshness,
+        context=context,
+        sync_message=sync_message,
     )
 
 
@@ -165,7 +286,33 @@ async def _handle_chat_ask(
                     run_id=f"ui-ask-{req_id}",
                 )
                 rendered_html = _safe_render_markdown(result.answer_markdown)
-            except (ApiUpstreamUnavailableError, AnswerUpstreamError, ValueError) as exc:
+            except ApiUpstreamUnavailableError as exc:
+                memory_index: MemoryIndex = request.app.state.memory_index
+                embedder: EmbeddingProvider = request.app.state.embedder
+                expert_store: ExpertTaskStore = request.app.state.expert_store
+                q_vec = (
+                    await embedder.embed_query(clean_q)
+                    if settings.retrieval_default_mode in ("hybrid", "dense")
+                    else None
+                )
+                hits = await memory_index.search(
+                    query=clean_q,
+                    query_vector=q_vec,
+                    top_k=settings.answer_top_k,
+                    mode=settings.retrieval_default_mode,
+                    embedding_model=embedder.model_name,
+                )
+                result = await build_degraded_search_result(
+                    question=clean_q,
+                    hits=hits,
+                    memory_index=memory_index,
+                    expert_store=expert_store,
+                    err_label=type(exc).__name__,
+                    conversation_id=conversation_id.strip() or None,
+                    create_expert_task=False,
+                )
+                rendered_html = _safe_render_markdown(result.answer_markdown)
+            except (AnswerUpstreamError, ValueError) as exc:
                 error_message = str(exc)
 
     if _is_htmx(request):

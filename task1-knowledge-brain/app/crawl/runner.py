@@ -38,6 +38,8 @@ def parse_sitemap_xml(xml_text: str) -> list[SitemapEntry]:
         raise ValueError("Expected XML sitemap but received HTML or empty response.")
 
     root = ET.fromstring(stripped)
+    if root.tag.rsplit("}", 1)[-1] != "urlset":
+        raise ValueError("Expected an XML sitemap with a urlset root.")
     ns_uri = root.tag.split("}")[0].strip("{") if "}" in root.tag else ""
     ns = {"sm": ns_uri} if ns_uri else {}
 

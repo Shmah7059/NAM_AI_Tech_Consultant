@@ -26,6 +26,8 @@ from app.api.expert import router as expert_router
 from app.api.search import router as search_router
 from app.config import get_settings
 from app.crawl.db import CrawlDatabase
+from app.crawl.scheduler import DailySyncScheduler
+from app.crawl.service import sync_knowledge_base
 from app.memory.embeddings import EmbeddingProvider, FastEmbedProvider
 from app.memory.index import MemoryIndex
 from app.memory.rerank import AnthropicRerankClient, OptionalReranker
@@ -98,7 +100,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             prompt_registry=prompt_registry,
             model=settings.model_fast,
         )
-    yield
+
+    async def sync_once() -> object:
+        return await sync_knowledge_base(settings, embedder=app.state.embedder)
+
+    scheduler = DailySyncScheduler(interval_s=settings.daily_sync_interval_s, sync_fn=sync_once)
+    if settings.enable_daily_sync:
+        scheduler.start()
+    try:
+        yield
+    finally:
+        await scheduler.stop()
 
 
 def _error_json(
