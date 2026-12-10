@@ -3,17 +3,14 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.deps import require_api_key
 from app.config import Settings, get_settings
 from app.memory.embeddings import EmbeddingProvider
 from app.memory.index import MemoryIndex, SearchFilterSpec, SearchHit
 from app.memory.rerank import OptionalReranker
-
-
-class ApiUnauthorizedError(Exception):
-    """Raised when X-API-Key header is missing or invalid."""
 
 
 class SearchFiltersModel(BaseModel):
@@ -42,15 +39,6 @@ class SearchResponseModel(BaseModel):
     request_id: str
 
 
-def require_api_key(
-    settings: Annotated[Settings, Depends(get_settings)],
-    x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
-) -> str:
-    if not x_api_key or x_api_key != settings.task1_api_key:
-        raise ApiUnauthorizedError("Missing or invalid X-API-Key header.")
-    return x_api_key
-
-
 router = APIRouter(prefix="/v1", tags=["retrieval"])
 
 
@@ -76,10 +64,12 @@ async def search_knowledge_brain(
         )
 
     query_vec: list[float] | None = None
-    if embedder is not None:
+    if embedder is not None and settings.retrieval_default_mode in ("hybrid", "dense"):
         query_vec = await embedder.embed_query(payload.query)
 
-    mode: Literal["hybrid", "keyword"] = "hybrid" if query_vec is not None else "keyword"
+    mode: Literal["hybrid", "dense", "keyword"] = (
+        settings.retrieval_default_mode if query_vec is not None else "keyword"
+    )
     fetch_k = payload.top_k * 2 if (reranker is not None and reranker.enabled) else payload.top_k
     hits = await index.search(
         query=payload.query,

@@ -1,0 +1,88 @@
+{
+  "decision_id": "task1_answer_routing_v0",
+  "created_at": "2026-12-10T15:11:38.802622+00:00",
+  "is_simulated": true,
+  "provenance": {
+    "dataset_type": "isolated_fixture_pack",
+    "fixture_module": "tests.fixtures.kb_sample.pack",
+    "eval_cases_path": "evals/task1/answer_cases_v0.jsonl",
+    "total_cases": 25,
+    "answerable_cases": 12,
+    "unanswerable_or_trick_cases": 13,
+    "answer_backend": "FixtureAnswerClient (offline deterministic context synthesis)",
+    "pricing_source": "pricing.json",
+    "usd_inr": 85.0
+  },
+  "retrieval_policy": {
+    "application_default": "hybrid",
+    "fixture_benchmark_winner": "dense_all-MiniLM-L6-v2_with_captions",
+    "status": "live retrieval comparison pending full crawl"
+  },
+  "selected_config": {
+    "answer_mode": "routed",
+    "model_fast": "claude-haiku-5-5",
+    "model_balanced": "claude-sonnet-5-5",
+    "confidence_threshold": 0.55,
+    "partial_threshold": 0.72
+  },
+  "pending_live_checks": [
+    "Run live Anthropic Haiku/Sonnet comparison once ANTHROPIC_API_KEY is set in .env",
+    "Recalibrate confidence_threshold & partial_threshold on real 20+ crawled articles"
+  ],
+  "comparison": [
+    {
+      "setup_id": "fast_only",
+      "routing_mode": "fast",
+      "total_cases": 25,
+      "answerable_cases": 12,
+      "abstain_expected_cases": 13,
+      "avg_quality_score": 0.94,
+      "grounded_claim_rate": 1.0,
+      "answerable_hit_rate": 1.0,
+      "idk_precision": 1.0,
+      "idk_recall": 0.9231,
+      "cost_per_answer_inr": 0.019408,
+      "total_cost_inr": 0.485195,
+      "p50_latency_ms": 64.08,
+      "p95_latency_ms": 72.83,
+      "routed_fast_count": 25,
+      "routed_balanced_count": 0
+    },
+    {
+      "setup_id": "balanced_only",
+      "routing_mode": "balanced",
+      "total_cases": 25,
+      "answerable_cases": 12,
+      "abstain_expected_cases": 13,
+      "avg_quality_score": 0.94,
+      "grounded_claim_rate": 1.0,
+      "answerable_hit_rate": 1.0,
+      "idk_precision": 1.0,
+      "idk_recall": 0.9231,
+      "cost_per_answer_inr": 0.403451,
+      "total_cost_inr": 10.08627,
+      "p50_latency_ms": 66.54,
+      "p95_latency_ms": 104.42,
+      "routed_fast_count": 0,
+      "routed_balanced_count": 25
+    },
+    {
+      "setup_id": "routed",
+      "routing_mode": "routed",
+      "total_cases": 25,
+      "answerable_cases": 12,
+      "abstain_expected_cases": 13,
+      "avg_quality_score": 0.94,
+      "grounded_claim_rate": 1.0,
+      "answerable_hit_rate": 1.0,
+      "idk_precision": 1.0,
+      "idk_recall": 0.9231,
+      "cost_per_answer_inr": 0.178097,
+      "total_cost_inr": 4.452414,
+      "p50_latency_ms": 90.0,
+      "p95_latency_ms": 112.96,
+      "routed_fast_count": 14,
+      "routed_balanced_count": 11
+    }
+  ]
+}

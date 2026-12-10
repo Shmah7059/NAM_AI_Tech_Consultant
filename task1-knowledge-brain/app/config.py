@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -51,11 +52,21 @@ class Settings(BaseSettings):
     crawl_kill_switch_file: str = "crawl.stop"
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    retrieval_default_mode: Literal["hybrid", "dense", "keyword"] = "hybrid"
     enable_rerank: bool = False
     vision_concurrency: int = Field(default=4, ge=1, le=4)
     vision_max_attempts: int = Field(default=4, ge=1)
     vision_timeout_s: float = Field(default=30.0, gt=0.0)
     fastembed_cache_dir: Path | None = None
+
+    answer_mode: Literal["routed", "fast", "balanced"] = "routed"
+    use_fixture_llm: bool = False
+    answer_confidence_threshold: float = Field(default=0.55, ge=0.0, le=1.0)
+    answer_partial_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
+    answer_top_k: int = Field(default=6, ge=1, le=20)
+    answer_timeout_s: float = Field(default=30.0, gt=0.0)
+    answer_max_attempts: int = Field(default=3, ge=1)
+    api_rate_limit_per_min: int = Field(default=60, ge=1, le=100000)
 
     data_dir: Path = Field(default_factory=lambda: _default_repo_root() / "data")
     pricing_path: Path = Field(default_factory=lambda: _default_repo_root() / "pricing.json")

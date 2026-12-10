@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Ask Knowledge Brain{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Ask the Knowledge Brain</h1>
+  <p class="subtitle">
+    Grounded answers assembled strictly from verified citations. Low-confidence or unanswered questions automatically open an expert review task.
+  </p>
+
+  <form
+    action="/chat"
+    method="post"
+    enctype="multipart/form-data"
+    hx-post="/ui/ask"
+    hx-target="#answer-panel"
+    hx-swap="innerHTML"
+    hx-encoding="multipart/form-data"
+  >
+    <label for="question">Your question</label>
+    <textarea
+      id="question"
+      name="question"
+      required
+      placeholder="e.g. Which Stripe webhook event name and secret prefix are required, or how do I cancel a subscription?"
+    >{{ initial_question or "" }}</textarea>
+
+    <div class="form-row">
+      <div>
+        <label for="screenshot">Optional screenshot (PNG/JPEG/WebP)</label>
+        <input id="screenshot" type="file" name="screenshot" accept="image/png,image/jpeg,image/webp">
+      </div>
+      <div>
+        <label for="routing_mode">Model routing mode</label>
+        <select id="routing_mode" name="routing_mode">
+          <option value="routed" {% if selected_mode == 'routed' %}selected{% endif %}>Routed (recommended)</option>
+          <option value="fast" {% if selected_mode == 'fast' %}selected{% endif %}>Fast (Haiku)</option>
+          <option value="balanced" {% if selected_mode == 'balanced' %}selected{% endif %}>Balanced (Sonnet)</option>
+        </select>
+      </div>
+      <div>
+        <label for="conversation_id">Conversation ID (optional)</label>
+        <input id="conversation_id" type="text" name="conversation_id" value="{{ initial_conversation_id or '' }}" placeholder="conv-demo-01">
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <button class="btn" type="submit">Ask Knowledge Brain</button>
+      <span class="htmx-indicator">Searching KB & verifying claims...</span>
+    </div>
+  </form>
+</section>
+
+<div id="answer-panel">
+  {% if result %}
+    {% include "partials/chat_result.html" %}
+  {% endif %}
+  {% if error_message %}
+    <div class="card">
+      <span class="badge badge-unknown">Error</span>
+      <p>{{ error_message }}</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

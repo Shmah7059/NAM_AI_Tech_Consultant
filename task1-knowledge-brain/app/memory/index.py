@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -124,8 +123,19 @@ class SearchHit(BaseModel):
     article_hash: str | None = None
 
 
-@dataclass(frozen=True)
-class IndexRunSummary:
+class ImageMetadataRecord(BaseModel):
+    """Joined active image + caption metadata returned for UI thumbnails and citations."""
+
+    image_id: str
+    article_id: str
+    image_url: str
+    file_path: str
+    alt_text: str
+    caption: str
+    position: str
+
+
+class IndexRunSummary(BaseModel):
     """Counts and captioning cost summary produced by MemoryIndexer."""
 
     articles_indexed: int
@@ -166,6 +176,61 @@ class MemoryIndex:
             await db.execute("DELETE FROM chunks_fts")
             await db.commit()
 
+    async def _insert_chunk_row(
+        self,
+        db: aiosqlite.Connection,
+        *,
+        chunk: ChunkRecord,
+        embedding_model: str,
+        vector: list[float],
+        now: str,
+    ) -> None:
+        await db.execute(
+            """
+            INSERT INTO chunks (
+                chunk_id, article_id, page_url, title, category, folder,
+                chunk_type, heading_path, snippet, text, token_count,
+                image_ids_json, image_url, position, article_hash, status,
+                embedding_model, embedding_blob, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                chunk.chunk_id,
+                chunk.article_id,
+                chunk.page_url,
+                chunk.title,
+                chunk.category,
+                chunk.folder,
+                chunk.chunk_type,
+                chunk.heading_path,
+                chunk.snippet,
+                chunk.text,
+                chunk.token_count,
+                json.dumps(chunk.image_ids),
+                chunk.image_url,
+                chunk.position,
+                chunk.article_hash,
+                chunk.status,
+                embedding_model,
+                _pack_vector(vector),
+                now,
+            ),
+        )
+        if chunk.status == "active":
+            await db.execute(
+                """
+                INSERT INTO chunks_fts (chunk_id, title, category, folder, text)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    chunk.chunk_id,
+                    chunk.title,
+                    chunk.category,
+                    chunk.folder,
+                    chunk.text,
+                ),
+            )
+
     async def upsert_article_chunks(
         self,
         *,
@@ -190,55 +255,146 @@ class MemoryIndex:
                 await db.execute("DELETE FROM chunks WHERE article_id = ?", (article_id,))
 
                 for chunk, vec in zip(chunks, vectors, strict=True):
-                    await db.execute(
-                        """
-                        INSERT INTO chunks (
-                            chunk_id, article_id, page_url, title, category, folder,
-                            chunk_type, heading_path, snippet, text, token_count,
-                            image_ids_json, image_url, position, article_hash, status,
-                            embedding_model, embedding_blob, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            chunk.chunk_id,
-                            chunk.article_id,
-                            chunk.page_url,
-                            chunk.title,
-                            chunk.category,
-                            chunk.folder,
-                            chunk.chunk_type,
-                            chunk.heading_path,
-                            chunk.snippet,
-                            chunk.text,
-                            chunk.token_count,
-                            json.dumps(chunk.image_ids),
-                            chunk.image_url,
-                            chunk.position,
-                            chunk.article_hash,
-                            chunk.status,
-                            embedding_model,
-                            _pack_vector(vec),
-                            now,
-                        ),
+                    await self._insert_chunk_row(
+                        db,
+                        chunk=chunk,
+                        embedding_model=embedding_model,
+                        vector=vec,
+                        now=now,
                     )
-                    if chunk.status == "active":
-                        await db.execute(
-                            """
-                            INSERT INTO chunks_fts (chunk_id, title, category, folder, text)
-                            VALUES (?, ?, ?, ?, ?)
-                            """,
-                            (
-                                chunk.chunk_id,
-                                chunk.title,
-                                chunk.category,
-                                chunk.folder,
-                                chunk.text,
-                            ),
-                        )
                 await db.commit()
             except Exception:
                 await db.rollback()
                 raise
+
+    async def upsert_expert_chunk(
+        self,
+        *,
+        chunk: ChunkRecord,
+        embedding_model: str,
+        vector: list[float],
+    ) -> None:
+        """Atomically insert or update a single published expert chunk."""
+        await self.init_schema()
+        now = datetime.now(tz=UTC).isoformat()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("BEGIN")
+            try:
+                await db.execute("DELETE FROM chunks_fts WHERE chunk_id = ?", (chunk.chunk_id,))
+                await db.execute("DELETE FROM chunks WHERE chunk_id = ?", (chunk.chunk_id,))
+                await self._insert_chunk_row(
+                    db,
+                    chunk=chunk,
+                    embedding_model=embedding_model,
+                    vector=vector,
+                    now=now,
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+                raise
+
+    async def get_active_chunk_ids(self, chunk_ids: list[str]) -> set[str]:
+        """Return subset of `chunk_ids` that currently exist with status='active'."""
+        cleaned = [cid for cid in dict.fromkeys(chunk_ids) if cid]
+        if not cleaned or not self.db_path.exists():
+            return set()
+        await self.init_schema()
+        placeholders = ", ".join("?" for _ in cleaned)
+        async with aiosqlite.connect(self.db_path) as db:
+            sql = (
+                f"SELECT chunk_id FROM chunks WHERE status = 'active' "
+                f"AND chunk_id IN ({placeholders})"
+            )
+            async with db.execute(sql, tuple(cleaned)) as cursor:
+                return {str(row[0]) for row in await cursor.fetchall()}
+
+    async def get_images_metadata(self, image_ids: list[str]) -> dict[str, ImageMetadataRecord]:
+        """Look up saved non-removed images and their latest captions keyed by image SHA-256."""
+        cleaned = [iid for iid in dict.fromkeys(image_ids) if iid]
+        if not cleaned or not self.db_path.exists():
+            return {}
+        await CrawlDatabase(self.db_path).init_schema()
+        await self.init_schema()
+        placeholders = ", ".join("?" for _ in cleaned)
+        out: dict[str, ImageMetadataRecord] = {}
+        async with aiosqlite.connect(self.db_path) as db:
+            db.row_factory = aiosqlite.Row
+            # Left join pages & captions cleanly even before caption cache table exists.
+            async with db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='image_captions'"
+            ) as tbl_cur:
+                has_captions_tbl = (await tbl_cur.fetchone()) is not None
+
+            if has_captions_tbl:
+                sql = f"""
+                    SELECT
+                        i.sha256,
+                        i.article_id,
+                        i.image_url,
+                        i.file_path,
+                        i.nearest_heading,
+                        i.paragraph_index,
+                        i.alt_text,
+                        COALESCE(ic.caption_json, '') AS caption_json,
+                        COALESCE(ic.is_decorative, 0) AS is_decorative
+                    FROM images i
+                    LEFT JOIN pages p ON p.url = i.page_url
+                    LEFT JOIN image_captions ic ON ic.sha256 = i.sha256
+                    WHERE i.status = 'saved'
+                      AND COALESCE(p.status, 'parsed') != 'removed'
+                      AND i.sha256 IN ({placeholders})
+                    ORDER BY i.id ASC
+                """
+            else:
+                sql = f"""
+                    SELECT
+                        i.sha256,
+                        i.article_id,
+                        i.image_url,
+                        i.file_path,
+                        i.nearest_heading,
+                        i.paragraph_index,
+                        i.alt_text,
+                        '' AS caption_json,
+                        0 AS is_decorative
+                    FROM images i
+                    LEFT JOIN pages p ON p.url = i.page_url
+                    WHERE i.status = 'saved'
+                      AND COALESCE(p.status, 'parsed') != 'removed'
+                      AND i.sha256 IN ({placeholders})
+                    ORDER BY i.id ASC
+                """
+            async with db.execute(sql, tuple(cleaned)) as cursor:
+                for row in await cursor.fetchall():
+                    sha = str(row["sha256"])
+                    if sha in out or int(row["is_decorative"] or 0) == 1:
+                        continue
+                    cap_summary = str(row["alt_text"] or "Help-center screenshot")
+                    raw_cap = str(row["caption_json"] or "")
+                    if raw_cap:
+                        try:
+                            cap_obj = ImageCaptionOutput.model_validate_json(raw_cap)
+                            cap_summary = cap_obj.what_it_shows
+                            if cap_obj.ui_elements_and_labels:
+                                cap_summary += (
+                                    f" (UI: {', '.join(cap_obj.ui_elements_and_labels[:4])})"
+                                )
+                        except Exception:
+                            pass
+                    heading = str(row["nearest_heading"] or "").strip()
+                    p_idx = int(row["paragraph_index"] or 0)
+                    position = f"{heading} > paragraph {p_idx}" if heading else f"paragraph {p_idx}"
+                    out[sha] = ImageMetadataRecord(
+                        image_id=sha,
+                        article_id=str(row["article_id"]),
+                        image_url=str(row["image_url"]),
+                        file_path=str(row["file_path"]),
+                        alt_text=str(row["alt_text"] or "Screenshot"),
+                        caption=cap_summary,
+                        position=position,
+                    )
+        return out
 
     async def set_article_status(
         self, article_id: str, status: Literal["active", "removed"]

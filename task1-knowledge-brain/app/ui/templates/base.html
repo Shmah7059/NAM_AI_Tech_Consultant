@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Knowledge Brain{% endblock %}</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/vendor/htmx.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/chat">Task 1 — Knowledge Brain</a>
+    <nav class="nav-links" aria-label="Primary Navigation">
+      <a href="/chat" class="{% if active_tab == 'chat' %}active{% endif %}">Ask Chat</a>
+      <a href="/expert" class="{% if active_tab == 'expert' %}active{% endif %}">
+        Expert Queue ({{ open_expert_count }})
+      </a>
+      <a href="/docs">OpenAPI Docs</a>
+      <a href="/health">Health JSON</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    {% if fixture_llm_active %}
+    <div class="notice-banner" role="status">
+      Running in <strong>Fixture LLM Mode</strong> (<code>USE_FIXTURE_LLM=true</code>) against the configured Knowledge Base index. Add <code>ANTHROPIC_API_KEY</code> in <code>.env</code> for live Claude responses.
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

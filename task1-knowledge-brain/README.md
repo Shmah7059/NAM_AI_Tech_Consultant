@@ -1,6 +1,8 @@
 # Task 1 — Knowledge Brain (`task1-knowledge-brain`)
 
-Async Python + FastAPI service exposing the Knowledge Brain API under `/v1` (default port `8001`), plus a deterministic OpenAPI-validated mock server (`mock/server.py`, default port `8011`) and the `kb` crawl CLI.
+Async Python + FastAPI service exposing the Knowledge Brain API under `/v1` (default port `8001`), Jinja2 + HTMX web UI (`/chat`, `/expert` — using vendored official `htmx.min.js` v2.0.4 with zero custom JavaScript files), a thin REST-backed MCP adapter (`kb-mcp`), a deterministic OpenAPI-validated mock server (`mock/server.py`, default port `8011`), and the `kb` CLI.
+
+API reference & quick start: see [`docs/API.md`](../docs/API.md) and `http://127.0.0.1:8001/docs`.
 
 ## Local Setup & Commands
 
@@ -10,15 +12,18 @@ cd task1-knowledge-brain
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
 
-# Run live Task 1 scaffold (port 8001) or Mock KB server (port 8011)
+# Run Task 1 service (port 8001; set USE_FIXTURE_LLM=true for fixture mode without API key)
 .\.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8001
 .\.venv\Scripts\uvicorn mock.server:app --host 127.0.0.1 --port 8011
 
-# Polite crawl CLI (requires real CRAWL_CONTACT_EMAIL in root .env for live crawl)
+# Thin MCP server (stdio -> calls Task 1 REST API only)
+.\.venv\Scripts\kb-mcp.exe
+
+# Polite crawl & memory index CLI
 .\.venv\Scripts\kb.exe crawl --limit 20 --dry-run
 .\.venv\Scripts\kb.exe crawl --limit 20
-.\.venv\Scripts\kb.exe crawl --resume
 .\.venv\Scripts\kb.exe status
+.\.venv\Scripts\kb.exe index --offline-fixture
 
 # Lint, strict type check, and tests
 .\.venv\Scripts\ruff.exe check .

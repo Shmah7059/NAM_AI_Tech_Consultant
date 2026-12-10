@@ -22,10 +22,14 @@ dependencies = [
   "anthropic>=2.0.0",
   "fastembed>=0.5.0",
   "numpy>=2.0.0",
+  "jinja2>=3.1.4",
+  "python-multipart>=0.0.12",
+  "mcp>=2.0.0",
 ]
 
 [project.scripts]
 kb = "app.cli:main"
+kb-mcp = "app.mcp.server:main"
 
 [project.optional-dependencies]
 dev = [
@@ -41,7 +45,17 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["app", "app.plumbing", "app.crawl", "app.memory", "app.api", "mock"]
+packages = [
+  "app",
+  "app.plumbing",
+  "app.crawl",
+  "app.memory",
+  "app.answer",
+  "app.api",
+  "app.ui",
+  "app.mcp",
+  "mock",
+]
 
 [tool.mypy]
 python_version = "3.12"

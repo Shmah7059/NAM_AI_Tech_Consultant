@@ -1,0 +1,79 @@
+<article class="card" id="latest-answer">
+  <div class="actions-row" style="margin-top: 0;">
+    <span class="badge badge-{{ result.status }}">{{ result.status }}</span>
+    {% if result.expert_verified %}
+      <span class="badge badge-expert">Expert-Verified</span>
+    {% endif %}
+    <span class="meta-line" style="margin-top: 0;">
+      Confidence: {{ "%.2f"|format(result.confidence) }} · Model: <code>{{ result.model_used }}</code> ({{ result.routing_reason }})
+    </span>
+  </div>
+
+  <div class="answer-prose">
+    {{ rendered_answer_html | safe }}
+  </div>
+
+  {% if result.expert_task_id %}
+    <div class="notice-banner">
+      Queued for human specialist confirmation as Expert Task
+      <a href="/expert#task-{{ result.expert_task_id }}"><strong>{{ result.expert_task_id }}</strong></a>.
+    </div>
+  {% endif %}
+
+  {% if result.images %}
+    <h2>Relevant Screenshots</h2>
+    <div class="thumbs-grid">
+      {% for img in result.images %}
+        <div class="thumb-card">
+          <img src="{{ img.url }}" alt="{{ img.alt_text }}" loading="lazy">
+          <div><strong>{{ img.alt_text }}</strong></div>
+          <div class="meta-line">{{ img.caption }}</div>
+          <div class="meta-line">Section: {{ img.position }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if result.citations %}
+    <h2>{% if result.status == 'unknown' %}Closest Related Articles{% else %}Verified Sources{% endif %}</h2>
+    <div class="sources-grid">
+      {% for cit in result.citations %}
+        <div class="source-card">
+          <div class="actions-row" style="margin-top: 0; margin-bottom: 6px;">
+            <span class="badge {% if cit.source == 'expert' %}badge-expert{% else %}badge-answered{% endif %}">
+              {{ cit.source }}
+            </span>
+            <strong><a href="{{ cit.url }}" target="_blank" rel="noopener">{{ cit.title }}</a></strong>
+          </div>
+          <p style="margin: 6px 0; font-size: 0.94rem;">{{ cit.snippet }}</p>
+          <div class="meta-line">Article ID: <code>{{ cit.article_id }}</code></div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div id="feedback-box-{{ request_id }}" class="actions-row" style="margin-top: 16px;">
+    <span class="meta-line" style="margin-top: 0;">Was this helpful?</span>
+    <form hx-post="/ui/feedback" hx-target="#feedback-box-{{ request_id }}" hx-swap="outerHTML" style="display:inline;">
+      <input type="hidden" name="question" value="{{ asked_question }}">
+      <input type="hidden" name="rating" value="helpful">
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <input type="hidden" name="conversation_id" value="{{ conversation_id or '' }}">
+      <button class="btn btn-secondary" type="submit">Helpful</button>
+    </form>
+    <form hx-post="/ui/feedback" hx-target="#feedback-box-{{ request_id }}" hx-swap="outerHTML" style="display:inline;">
+      <input type="hidden" name="question" value="{{ asked_question }}">
+      <input type="hidden" name="rating" value="not_helpful">
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <input type="hidden" name="conversation_id" value="{{ conversation_id or '' }}">
+      <button class="btn btn-secondary" type="submit">Not Helpful</button>
+    </form>
+  </div>
+
+  <div class="meta-line">
+    Tokens: {{ result.tokens_in }} in / {{ result.tokens_out }} out ·
+    Cost: {{ "%.4f"|format(result.cost_inr) }} INR ·
+    Latency: {{ "%.1f"|format(result.latency_ms) }} ms ·
+    Snapshot: {{ result.kb_snapshot_at }}
+  </div>
+</article>

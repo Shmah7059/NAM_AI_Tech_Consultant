@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Expert Review Queue{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Human Expert Queue</h1>
+  <p class="subtitle">
+    Unknown or low-confidence questions escalate here with their retrieval snapshot and preserved article-version hashes. Publishing indexes the answer immediately for instant expert-verified retrieval.
+  </p>
+
+  <div class="actions-row" style="margin-top: 8px;">
+    <a class="btn {% if not status_filter %}btn{% else %}btn-secondary{% endif %}" href="/expert">All ({{ all_count }})</a>
+    <a class="btn {% if status_filter == 'open' %}btn{% else %}btn-secondary{% endif %}" href="/expert?status=open">Open</a>
+    <a class="btn {% if status_filter == 'answered' %}btn{% else %}btn-secondary{% endif %}" href="/expert?status=answered">Answered</a>
+    <a class="btn {% if status_filter == 'needs_review' %}btn{% else %}btn-secondary{% endif %}" href="/expert?status=needs_review">Needs Review</a>
+  </div>
+</section>
+
+{% if tasks %}
+  {% for task in tasks %}
+    {% include "partials/expert_task_card.html" %}
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <p>No expert tasks match this filter yet.</p>
+  </div>
+{% endif %}
+{% endblock %}

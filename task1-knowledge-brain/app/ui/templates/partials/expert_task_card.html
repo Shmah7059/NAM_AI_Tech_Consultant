@@ -1,0 +1,76 @@
+<article class="card" id="task-{{ task.task_id }}">
+  <div class="actions-row" style="margin-top: 0; justify-content: space-between;">
+    <div>
+      <span class="badge badge-{{ task.status }}">{{ task.status }}</span>
+      <strong><code>{{ task.task_id }}</code></strong>
+      <span class="meta-line" style="display:inline; margin-left: 8px;">Source: {{ task.source }}</span>
+    </div>
+    <span class="meta-line" style="margin-top: 0;">Created: {{ task.created_at }}</span>
+  </div>
+
+  <h2 style="margin-top: 12px;">{{ task.question }}</h2>
+
+  {% if task.retrieved_snapshot %}
+    <details style="margin-bottom: 12px;">
+      <summary style="cursor: pointer; font-weight: 600;">
+        What the Brain Found ({{ task.retrieved_snapshot|length }} retrieved passages)
+      </summary>
+      <div class="sources-grid">
+        {% for hit in task.retrieved_snapshot %}
+          <div class="source-card">
+            <div><strong>{{ hit.title }}</strong> (score {{ "%.4f"|format(hit.score) }})</div>
+            <div class="meta-line">Article: <code>{{ hit.article_id }}</code> · Chunk: <code>{{ hit.chunk_id }}</code></div>
+            <p style="font-size: 0.9rem; margin: 6px 0;">{{ hit.snippet }}</p>
+            {% if hit.article_hash %}
+              <div class="meta-line">Version hash: <code>{{ hit.article_hash[:18] }}</code></div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </details>
+  {% else %}
+    <p class="meta-line">What the Brain Found: no active passages exceeded minimum match criteria.</p>
+  {% endif %}
+
+  {% if task.status == 'answered' and task.answer_markdown %}
+    <div class="notice-banner" style="background: #f0fdf4; border-color: #bbf7d0; color: #14532d;">
+      <strong>Published Expert Answer</strong> by {{ task.author }}
+      {% if task.published_chunk_id %} · Chunk <code>{{ task.published_chunk_id }}</code>{% endif %}
+      <p style="margin: 8px 0 0; white-space: pre-wrap;">{{ task.answer_markdown }}</p>
+    </div>
+  {% endif %}
+
+  <form
+    action="/ui/expert/{{ task.task_id }}/answer"
+    method="post"
+    hx-post="/ui/expert/{{ task.task_id }}/answer"
+    hx-target="#task-{{ task.task_id }}"
+    hx-swap="outerHTML"
+  >
+    <div class="form-row">
+      <div>
+        <label for="author-{{ task.task_id }}">Expert author</label>
+        <input
+          id="author-{{ task.task_id }}"
+          type="text"
+          name="author"
+          value="{{ task.author or 'Lead Consultant' }}"
+          required
+        >
+      </div>
+    </div>
+    <div style="margin-top: 10px;">
+      <label for="answer-{{ task.task_id }}">Verified answer (Markdown)</label>
+      <textarea
+        id="answer-{{ task.task_id }}"
+        name="answer_markdown"
+        required
+        placeholder="Provide the verified answer for the customer and future KB searches..."
+      >{{ task.answer_markdown or '' }}</textarea>
+    </div>
+    <div class="actions-row">
+      <button class="btn" type="submit">Publish to Memory</button>
+      <span class="htmx-indicator">Publishing & indexing...</span>
+    </div>
+  </form>
+</article>

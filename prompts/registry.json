@@ -33,6 +33,17 @@
           "changelog": "Initial optional search passage rerank prompt."
         }
       }
+    },
+    "answer": {
+      "active_version": "v1",
+      "description": "Claim-grounded answer synthesis prompt with untrusted-data isolation and honest abstention.",
+      "versions": {
+        "v1": {
+          "file": "answer/v1.md",
+          "created_at": "2026-12-10",
+          "changelog": "Initial structured AnswerSynthesisOutput prompt producing cited atomic claims only."
+        }
+      }
     }
   }
 }
