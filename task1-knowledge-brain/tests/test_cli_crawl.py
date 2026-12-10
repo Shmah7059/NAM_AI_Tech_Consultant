@@ -13,9 +13,7 @@ from tests.fake_http import start_fake_server
 
 def _build_article_html(idx: int) -> bytes:
     return (
-        "<!DOCTYPE html><html><head><title>Article "
-        + str(idx)
-        + "</title></head><body>"
+        "<!DOCTYPE html><html><head><title>Article " + str(idx) + "</title></head><body>"
         '<div class="breadcrumb">'
         '<a href="/support/solutions">Solution home</a>'
         '<a href="/support/solutions/100">Section: Setup</a>'

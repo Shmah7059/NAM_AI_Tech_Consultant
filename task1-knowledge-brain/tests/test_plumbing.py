@@ -60,9 +60,7 @@ async def test_llm_logger_pii_redaction_and_spend_guard(tmp_path: Path) -> None:
     logger = LLMCallLogger(db_path)
     await logger.init_schema()
 
-    cleaned = redact_pii(
-        "Contact user@example.com or +1-555-234-5678 using sk-ant-secret123456789"
-    )
+    cleaned = redact_pii("Contact user@example.com or +1-555-234-5678 using sk-ant-secret123456789")
     assert "user@example.com" not in cleaned
     assert "sk-ant-secret123456789" not in cleaned
     assert "555-234-5678" not in cleaned

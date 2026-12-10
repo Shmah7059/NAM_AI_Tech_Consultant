@@ -263,8 +263,7 @@ _SAMPLE_ARTICLE = ArticleResponse(
     updated_at="2026-12-09T12:00:00Z",
     content_hash="sha256:mock-article-hash-01",
     markdown=(
-        "# How to Configure Member Search Behavior\n\n"
-        "1. Open **Settings > General Settings**."
+        "# How to Configure Member Search Behavior\n\n1. Open **Settings > General Settings**."
     ),
     breadcrumbs=["Home", "General Settings", "Search Configuration"],
     images=[_SAMPLE_IMAGE],

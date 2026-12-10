@@ -86,9 +86,7 @@ class PromptRegistry:
         defn = registry.prompts[name]
         target_version = version or defn.active_version
         if target_version not in defn.versions:
-            raise PromptRegistryError(
-                f"Version '{target_version}' not found for prompt '{name}'"
-            )
+            raise PromptRegistryError(f"Version '{target_version}' not found for prompt '{name}'")
         ver_meta = defn.versions[target_version]
         prompt_path = self.prompts_dir / ver_meta.file
         if not prompt_path.exists():

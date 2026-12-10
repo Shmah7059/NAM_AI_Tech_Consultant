@@ -66,12 +66,8 @@ async def test_image_download_dedupe_and_broken_image_isolation(tmp_path: Path) 
         candidates = [
             ImageCandidate(f"{srv.base_url}/img/a.png", "Screen A", 0, 0, "", "Heading 1", 2),
             ImageCandidate(f"{srv.base_url}/img/b.png", "Screen B", 0, 0, "", "Heading 2", 4),
-            ImageCandidate(
-                f"{srv.base_url}/img/tiny.png", "Tiny hidden", 0, 0, "", "Heading 2", 5
-            ),
-            ImageCandidate(
-                f"{srv.base_url}/img/corrupt.png", "Corrupt", 0, 0, "", "Heading 3", 6
-            ),
+            ImageCandidate(f"{srv.base_url}/img/tiny.png", "Tiny hidden", 0, 0, "", "Heading 2", 5),
+            ImageCandidate(f"{srv.base_url}/img/corrupt.png", "Corrupt", 0, 0, "", "Heading 3", 6),
             ImageCandidate(
                 f"{srv.base_url}/img/broken-404.png", "Missing", 0, 0, "", "Heading 3", 7
             ),

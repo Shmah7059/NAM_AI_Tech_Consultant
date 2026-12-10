@@ -82,8 +82,7 @@ class RobotsPolicy:
 
             saw_directive = True
             matches_exact = any(
-                ua != "*" and (ua in token_lower or token_lower in ua)
-                for ua in current_agents
+                ua != "*" and (ua in token_lower or token_lower in ua) for ua in current_agents
             )
             matches_wild = "*" in current_agents
 
