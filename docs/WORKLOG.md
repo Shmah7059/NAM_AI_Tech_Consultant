@@ -10,3 +10,7 @@
 - [2026-12-10 18:44 +05:30] ✔ WORK DONE: Write AGENTS.md, .gitignore, .env.example, and docs files - created `AGENTS.md`, `.gitignore`, `.env.example`, `docs/ai_log_candidates.md`, and `docs/WORKLOG.md`.
 - [2026-12-10 18:44 +05:30] ▶ WORK DOING: Verify layout and commit skeleton - confirm directory structure, empty root docs, and commit as `chore: project rules and skeleton`.
 - [2026-12-10 18:44 +05:30] ✔ WORK DONE: Verify layout and commit skeleton - staged and committed all skeleton files with message `chore: project rules and skeleton`.
+- [2026-12-10 19:08 +05:30] ▶ WORK DOING: Verify repository state and fetch official Anthropic pricing/model docs - confirm clean checkout at `f663cca` and retrieve verified live Anthropic API model IDs and USD pricing.
+- [2026-12-10 19:09 +05:30] ✔ WORK DONE: Verify repository state and fetch official Anthropic pricing/model docs - verified clean `f663cca`; fetched `https://platform.claude.com/docs/en/about-claude/pricing` and `https://platform.claude.com/docs/en/about-claude/models/overview` (HTTP 200).
+- [2026-12-10 19:09 +05:30] ▶ WORK DOING: Update .env.example, pricing.json, and prompt registry - standardize Prompt 1 env vars (`USD_INR`, `TASK1_*`, `CRAWL_CONTACT_EMAIL`), persist official Anthropic prices with URL/date, and initialize `prompts/registry.json`.
+- [2026-12-10 19:10 +05:30] ✔ WORK DONE: Update .env.example, pricing.json, and prompt registry - updated `.env.example`, wrote `pricing.json`, `prompts/registry.json`, and `prompts/foundation_smoke/v1.md`.

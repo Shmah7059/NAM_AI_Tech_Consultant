@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "prompts": {
+    "foundation_smoke": {
+      "active_version": "v1",
+      "description": "Foundation smoke-test prompt verifying versioned file loading without business logic.",
+      "versions": {
+        "v1": {
+          "file": "foundation_smoke/v1.md",
+          "created_at": "2026-12-10",
+          "changelog": "Initial foundation fixture prompt for registry and schema tests."
+        }
+      }
+    }
+  }
+}
