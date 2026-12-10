@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Inbox Agent service for AI Tech Consultant (Task 2, strict TypeScript)",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",

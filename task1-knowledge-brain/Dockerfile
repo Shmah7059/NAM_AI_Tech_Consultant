@@ -6,11 +6,16 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY task1-knowledge-brain/pyproject.toml /app/pyproject.toml
-COPY task1-knowledge-brain/README.md /app/README.md
-COPY task1-knowledge-brain/app /app/app
-COPY task1-knowledge-brain/mock /app/mock
+COPY pricing.json /app/pricing.json
+COPY prompts /app/prompts
+COPY contracts /app/contracts
 
+COPY task1-knowledge-brain/pyproject.toml /app/task1-knowledge-brain/pyproject.toml
+COPY task1-knowledge-brain/README.md /app/task1-knowledge-brain/README.md
+COPY task1-knowledge-brain/app /app/task1-knowledge-brain/app
+COPY task1-knowledge-brain/mock /app/task1-knowledge-brain/mock
+
+WORKDIR /app/task1-knowledge-brain
 RUN pip install --no-cache-dir -e .
 
 EXPOSE 8001

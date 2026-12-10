@@ -1,0 +1,2 @@
+{"case_id": "t3-smoke-01", "input": {"transcript": "Client wants member search."}, "expected": {"items": 1}}
+{"case_id": "t3-smoke-02", "input": {"transcript": "Client asks for custom PDF report."}, "expected": {"items": 1}}
