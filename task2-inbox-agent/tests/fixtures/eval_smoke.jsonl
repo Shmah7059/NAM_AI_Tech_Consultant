@@ -1,0 +1,2 @@
+{"case_id": "ts-smoke-01", "input": {"email": "How do I update SEO settings?"}, "expected": {"intent": "how_to"}}
+{"case_id": "ts-smoke-02", "input": {"email": "Please refund my last invoice."}, "expected": {"intent": "refund"}}
