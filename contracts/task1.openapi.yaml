@@ -1,0 +1,881 @@
+openapi: 3.1.0
+info:
+  title: Task 1 Knowledge Brain API
+  version: 1.0.0
+  description: >
+    Frozen HTTP contract for Task 1 (Knowledge Brain). Tasks 2 and 3 integrate with
+    Task 1 exclusively through these versioned endpoints (or a thin MCP adapter over them).
+
+servers:
+  - url: http://localhost:8001
+    description: Local Task 1 service
+  - url: http://localhost:8011
+    description: Local Task 1 mock server
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Check service health and latest knowledge-base snapshot timestamp
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      responses:
+        "200":
+          description: Service is healthy
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /v1/ask:
+    post:
+      operationId: askKnowledgeBrain
+      summary: Ask a grounded question against the knowledge base with optional image context
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskRequest"
+      responses:
+        "200":
+          description: Grounded response or honest unknown fallback
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/search:
+    post:
+      operationId: searchKnowledgeBrain
+      summary: Search active knowledge base text and image chunks
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRequest"
+      responses:
+        "200":
+          description: Ranked matching passages
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /v1/articles/{id}:
+    get:
+      operationId: getArticleById
+      summary: Retrieve an indexed knowledge base article and its images
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Article details
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /v1/freshness:
+    get:
+      operationId: getFreshness
+      summary: Get knowledge base freshness status, sync history, and failed pages
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      responses:
+        "200":
+          description: Freshness status report
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FreshnessResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /v1/expert-tasks:
+    get:
+      operationId: listExpertTasks
+      summary: List human-expert review tasks
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, answered, needs_review]
+      responses:
+        "200":
+          description: List of expert tasks
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpertTaskListResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+    post:
+      operationId: createExpertTask
+      summary: Create a new human-expert task for an unanswered or escalated question
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExpertTaskRequest"
+      responses:
+        "201":
+          description: Created expert task
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpertTaskResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /v1/expert-tasks/{id}:
+    get:
+      operationId: getExpertTask
+      summary: Get a single expert task by ID
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Expert task details
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpertTaskResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /v1/expert-tasks/{id}/answer:
+    post:
+      operationId: answerExpertTask
+      summary: Submit an expert answer and optionally publish it immediately to memory
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerExpertTaskRequest"
+      responses:
+        "200":
+          description: Expert answer recorded and optionally indexed
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestIdResponseHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerExpertTaskResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  parameters:
+    RequestIdHeader:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: Optional caller-supplied correlation ID; echoed in response headers and errors.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+
+  headers:
+    RequestIdResponseHeader:
+      description: Correlation ID for tracing this request.
+      schema:
+        type: string
+
+  responses:
+    UnauthorizedError:
+      description: Missing or invalid X-API-Key header
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestIdResponseHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFoundError:
+      description: Requested resource was not found
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestIdResponseHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ValidationError:
+      description: Request failed schema validation
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestIdResponseHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimitedError:
+      description: Client exceeded rate limit
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestIdResponseHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Unexpected internal failure
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestIdResponseHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+              enum:
+                - unauthorized
+                - validation_error
+                - not_found
+                - rate_limited
+                - budget_exceeded
+                - upstream_unavailable
+                - internal_error
+            message:
+              type: string
+            request_id:
+              type: string
+            details:
+              type: ["object", "null"]
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service, version, kb_snapshot_at, request_id]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        service:
+          type: string
+        version:
+          type: string
+        kb_snapshot_at:
+          type: ["string", "null"]
+        request_id:
+          type: string
+
+    ImageUpload:
+      type: object
+      additionalProperties: false
+      required: [media_type, data_base64]
+      properties:
+        media_type:
+          type: string
+          enum: [image/png, image/jpeg, image/webp]
+        data_base64:
+          type: string
+          minLength: 1
+        filename:
+          type: ["string", "null"]
+
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [article_id, title, url, snippet, image_ids]
+      properties:
+        article_id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        url:
+          type: string
+          format: uri
+        snippet:
+          type: string
+          minLength: 1
+        image_ids:
+          type: array
+          items:
+            type: string
+        chunk_id:
+          type: ["string", "null"]
+        source:
+          type: string
+          enum: [kb, expert]
+          default: kb
+
+    UsageTokens:
+      type: object
+      additionalProperties: false
+      required: [input, output, total]
+      properties:
+        input:
+          type: integer
+          minimum: 0
+        output:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [tokens, cost_inr, latency_ms]
+      properties:
+        tokens:
+          $ref: "#/components/schemas/UsageTokens"
+        cost_inr:
+          type: number
+          minimum: 0
+        latency_ms:
+          type: number
+          minimum: 0
+
+    ImageRef:
+      type: object
+      additionalProperties: false
+      required: [image_id, article_id, url, caption, alt_text, position]
+      properties:
+        image_id:
+          type: string
+          minLength: 1
+        article_id:
+          type: string
+          minLength: 1
+        url:
+          type: string
+        caption:
+          type: string
+        alt_text:
+          type: string
+        position:
+          type: string
+
+    AskRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+        image:
+          oneOf:
+            - $ref: "#/components/schemas/ImageUpload"
+            - type: "null"
+        conversation_id:
+          type: ["string", "null"]
+
+    AskResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - answer_markdown
+        - status
+        - confidence
+        - citations
+        - images
+        - expert_task_id
+        - model_used
+        - kb_snapshot_at
+        - usage
+        - request_id
+      properties:
+        answer_markdown:
+          type: string
+        status:
+          type: string
+          enum: [answered, partial, unknown]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Citation"
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageRef"
+        expert_task_id:
+          type: ["string", "null"]
+        expert_verified:
+          type: boolean
+          default: false
+        model_used:
+          type: string
+        kb_snapshot_at:
+          type: string
+        usage:
+          $ref: "#/components/schemas/Usage"
+        request_id:
+          type: string
+
+    SearchFilters:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: ["string", "null"]
+        folder:
+          type: ["string", "null"]
+        type:
+          type: ["string", "null"]
+          enum: [text, image, expert, null]
+
+    SearchRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 5
+        filters:
+          oneOf:
+            - $ref: "#/components/schemas/SearchFilters"
+            - type: "null"
+
+    SearchPassage:
+      type: object
+      additionalProperties: false
+      required:
+        - chunk_id
+        - article_id
+        - title
+        - url
+        - category
+        - folder
+        - chunk_type
+        - score
+        - snippet
+        - text
+        - image_ids
+      properties:
+        chunk_id:
+          type: string
+        article_id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        category:
+          type: string
+        folder:
+          type: string
+        chunk_type:
+          type: string
+          enum: [text, image, expert]
+        score:
+          type: number
+        snippet:
+          type: string
+        text:
+          type: string
+        image_ids:
+          type: array
+          items:
+            type: string
+        image_url:
+          type: ["string", "null"]
+        article_hash:
+          type: ["string", "null"]
+
+    SearchResponse:
+      type: object
+      additionalProperties: false
+      required: [query, passages, total, kb_snapshot_at, request_id]
+      properties:
+        query:
+          type: string
+        passages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchPassage"
+        total:
+          type: integer
+          minimum: 0
+        kb_snapshot_at:
+          type: string
+        request_id:
+          type: string
+
+    ArticleResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - article_id
+        - title
+        - url
+        - category
+        - folder
+        - status
+        - updated_at
+        - content_hash
+        - markdown
+        - breadcrumbs
+        - images
+        - request_id
+      properties:
+        article_id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        category:
+          type: string
+        folder:
+          type: string
+        status:
+          type: string
+          enum: [active, removed]
+        updated_at:
+          type: ["string", "null"]
+        content_hash:
+          type: string
+        markdown:
+          type: string
+        breadcrumbs:
+          type: array
+          items:
+            type: string
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageRef"
+        request_id:
+          type: string
+
+    SyncRunSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - run_id
+        - started_at
+        - finished_at
+        - added
+        - updated
+        - removed
+        - status
+      properties:
+        run_id:
+          type: string
+        started_at:
+          type: string
+        finished_at:
+          type: ["string", "null"]
+        added:
+          type: integer
+          minimum: 0
+        updated:
+          type: integer
+          minimum: 0
+        removed:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [healthy, suspicious, failed]
+        notes:
+          type: ["string", "null"]
+
+    FailedPageSummary:
+      type: object
+      additionalProperties: false
+      required: [url, error, attempts, updated_at]
+      properties:
+        url:
+          type: string
+        error:
+          type: string
+        attempts:
+          type: integer
+          minimum: 0
+        updated_at:
+          type: string
+
+    FreshnessCounts:
+      type: object
+      additionalProperties: false
+      required: [active_articles, removed_articles, failed_pages, images, chunks]
+      properties:
+        active_articles:
+          type: integer
+          minimum: 0
+        removed_articles:
+          type: integer
+          minimum: 0
+        failed_pages:
+          type: integer
+          minimum: 0
+        images:
+          type: integer
+          minimum: 0
+        chunks:
+          type: integer
+          minimum: 0
+
+    FreshnessResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - kb_snapshot_at
+        - last_sync_at
+        - last_sync_status
+        - counts
+        - last_run
+        - history
+        - failed_pages
+        - request_id
+      properties:
+        kb_snapshot_at:
+          type: ["string", "null"]
+        last_sync_at:
+          type: ["string", "null"]
+        last_sync_status:
+          type: string
+          enum: [healthy, suspicious, failed, never_run]
+        counts:
+          $ref: "#/components/schemas/FreshnessCounts"
+        last_run:
+          oneOf:
+            - $ref: "#/components/schemas/SyncRunSummary"
+            - type: "null"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRunSummary"
+        failed_pages:
+          type: array
+          items:
+            $ref: "#/components/schemas/FailedPageSummary"
+        request_id:
+          type: string
+
+    ExpertTask:
+      type: object
+      additionalProperties: false
+      required:
+        - task_id
+        - question
+        - status
+        - retrieved_snapshot
+        - answer_markdown
+        - author
+        - created_at
+        - updated_at
+      properties:
+        task_id:
+          type: string
+        question:
+          type: string
+        status:
+          type: string
+          enum: [open, answered, needs_review]
+        conversation_id:
+          type: ["string", "null"]
+        source:
+          type: string
+          default: chat
+        retrieved_snapshot:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchPassage"
+        answer_markdown:
+          type: ["string", "null"]
+        author:
+          type: ["string", "null"]
+        published_chunk_id:
+          type: ["string", "null"]
+        created_at:
+          type: string
+        updated_at:
+          type: string
+
+    CreateExpertTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+        conversation_id:
+          type: ["string", "null"]
+        source:
+          type: string
+          default: api
+        retrieved_snapshot:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchPassage"
+
+    ExpertTaskListResponse:
+      type: object
+      additionalProperties: false
+      required: [tasks, total, request_id]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpertTask"
+        total:
+          type: integer
+          minimum: 0
+        request_id:
+          type: string
+
+    ExpertTaskResponse:
+      type: object
+      additionalProperties: false
+      required: [task, request_id]
+      properties:
+        task:
+          $ref: "#/components/schemas/ExpertTask"
+        request_id:
+          type: string
+
+    AnswerExpertTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [answer_markdown, author]
+      properties:
+        answer_markdown:
+          type: string
+          minLength: 1
+        author:
+          type: string
+          minLength: 1
+        publish_to_memory:
+          type: boolean
+          default: true
+
+    AnswerExpertTaskResponse:
+      type: object
+      additionalProperties: false
+      required: [task, published_chunk_id, request_id]
+      properties:
+        task:
+          $ref: "#/components/schemas/ExpertTask"
+        published_chunk_id:
+          type: ["string", "null"]
+        request_id:
+          type: string

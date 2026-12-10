@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-tech-consultant.local/contracts/schemas/eval_result.schema.json",
+  "title": "EvalResult",
+  "description": "Canonical evaluation record produced by eval runners across all three tasks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "task",
+    "model",
+    "prompt_version",
+    "passed",
+    "score",
+    "cost_inr",
+    "latency_ms",
+    "notes"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prompt_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "cost_inr": {
+      "type": "number",
+      "minimum": 0
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

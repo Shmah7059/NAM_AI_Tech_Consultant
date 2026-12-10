@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-tech-consultant.local/contracts/schemas/usage.schema.json",
+  "title": "Usage",
+  "description": "Token consumption, Indian Rupee cost, and latency metrics for an API or LLM operation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tokens", "cost_inr", "latency_ms"],
+  "properties": {
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output", "total"],
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "cost_inr": {
+      "type": "number",
+      "minimum": 0
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}

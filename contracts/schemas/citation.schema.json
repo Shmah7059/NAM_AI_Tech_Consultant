@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-tech-consultant.local/contracts/schemas/citation.schema.json",
+  "title": "Citation",
+  "description": "Source attribution linking a generated claim or answer to a specific knowledge base or expert article.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["article_id", "title", "url", "snippet", "image_ids"],
+  "properties": {
+    "article_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "snippet": {
+      "type": "string",
+      "minLength": 1
+    },
+    "image_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "chunk_id": {
+      "type": ["string", "null"]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["kb", "expert"],
+      "default": "kb"
+    }
+  }
+}
