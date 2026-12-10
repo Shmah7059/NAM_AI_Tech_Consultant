@@ -1,0 +1,2 @@
+{"case_id": "smoke-01", "input": {"question": "ping"}, "expected": {"echo": "ping"}}
+{"case_id": "smoke-02", "input": {"question": "pong"}, "expected": {"echo": "pong"}}
