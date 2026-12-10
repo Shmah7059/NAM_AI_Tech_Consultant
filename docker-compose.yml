@@ -1,0 +1,98 @@
+services:
+  task1-knowledge-brain:
+    build:
+      context: .
+      dockerfile: task1-knowledge-brain/Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      TASK1_PORT: "8001"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      MODEL_FAST: "${MODEL_FAST:-claude-haiku-5-5}"
+      MODEL_BALANCED: "${MODEL_BALANCED:-claude-sonnet-5-5}"
+      MODEL_STRONG: "${MODEL_STRONG:-claude-opus-5-5}"
+      TASK1_BASE_URL: "http://task1-knowledge-brain:8001"
+      TASK1_API_KEY: "${TASK1_API_KEY:-dev-task1-api-key}"
+      USD_INR: "${USD_INR:-85.0}"
+      MAX_SPEND_INR: "${MAX_SPEND_INR:-500.0}"
+      CRAWL_CONTACT_EMAIL: "${CRAWL_CONTACT_EMAIL:-you@example.com}"
+      DATA_DIR: "/app/data"
+      PRICING_PATH: "/app/pricing.json"
+      PROMPTS_DIR: "/app/prompts"
+      SCHEMAS_DIR: "/app/contracts/schemas"
+      OPENAPI_PATH: "/app/contracts/task1.openapi.yaml"
+    volumes:
+      - app-data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  task2-inbox-agent:
+    build:
+      context: .
+      dockerfile: task2-inbox-agent/Dockerfile
+    ports:
+      - "8002:8002"
+    environment:
+      TASK2_PORT: "8002"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      MODEL_FAST: "${MODEL_FAST:-claude-haiku-5-5}"
+      MODEL_BALANCED: "${MODEL_BALANCED:-claude-sonnet-5-5}"
+      MODEL_STRONG: "${MODEL_STRONG:-claude-opus-5-5}"
+      TASK1_BASE_URL: "http://task1-knowledge-brain:8001"
+      TASK1_API_KEY: "${TASK1_API_KEY:-dev-task1-api-key}"
+      USD_INR: "${USD_INR:-85.0}"
+      MAX_SPEND_INR: "${MAX_SPEND_INR:-500.0}"
+      DATA_DIR: "/app/data"
+      PRICING_PATH: "/app/pricing.json"
+      PROMPTS_DIR: "/app/prompts"
+      SCHEMAS_DIR: "/app/contracts/schemas"
+    volumes:
+      - app-data:/app/data
+    depends_on:
+      task1-knowledge-brain:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  task3-scope-of-work:
+    build:
+      context: .
+      dockerfile: task3-scope-of-work/Dockerfile
+    ports:
+      - "8003:8003"
+    environment:
+      TASK3_PORT: "8003"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      MODEL_FAST: "${MODEL_FAST:-claude-haiku-5-5}"
+      MODEL_BALANCED: "${MODEL_BALANCED:-claude-sonnet-5-5}"
+      MODEL_STRONG: "${MODEL_STRONG:-claude-opus-5-5}"
+      TASK1_BASE_URL: "http://task1-knowledge-brain:8001"
+      TASK1_API_KEY: "${TASK1_API_KEY:-dev-task1-api-key}"
+      USD_INR: "${USD_INR:-85.0}"
+      MAX_SPEND_INR: "${MAX_SPEND_INR:-500.0}"
+      DATA_DIR: "/app/data"
+      PRICING_PATH: "/app/pricing.json"
+      PROMPTS_DIR: "/app/prompts"
+      SCHEMAS_DIR: "/app/contracts/schemas"
+    volumes:
+      - app-data:/app/data
+    depends_on:
+      task1-knowledge-brain:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  app-data:

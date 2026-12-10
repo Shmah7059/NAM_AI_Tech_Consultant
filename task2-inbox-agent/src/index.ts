@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadConfig, type AppConfig } from "./config.js";
 import { LLMCallLogger } from "./plumbing/llmLogger.js";
@@ -43,10 +44,11 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
 
 const isEntrypoint =
   process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isEntrypoint) {
   const cfg = loadConfig();
   const app = buildApp(cfg);
-  await app.listen({ host: "0.0.0.0", port: cfg.port });
+  const host = process.env["HOST"] ?? "0.0.0.0";
+  await app.listen({ host, port: cfg.port });
 }
