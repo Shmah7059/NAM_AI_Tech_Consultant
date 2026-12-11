@@ -1,0 +1,72 @@
+{
+  "decision_id": "task2_inbox_drafter_v1",
+  "created_at": "2026-12-11T04:05:12.698Z",
+  "is_simulated": true,
+  "provenance": {
+    "corpus_path": "task2-inbox-agent/emails/corpus.jsonl",
+    "cases_split": "8 dev + 22 holdout (30 non-train emails)",
+    "pricing_source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "pricing_retrieved_at": "2026-12-10",
+    "usd_inr": 85,
+    "backend": "FixtureStructuredClient (NOT paid live Claude)"
+  },
+  "selected_config": {
+    "mode": "routed",
+    "low_risk_english": "claude-haiku-5-5",
+    "high_risk_or_non_english": "claude-sonnet-5-5"
+  },
+  "rationale": "Routed drafting pairs Haiku 5.5 for straightforward low-risk English KB replies with Sonnet 5.5 for high/critical risk and multilingual replies, cutting cost vs all-Sonnet while preserving stronger model capacity on sensitive drafts. Paid live Claude quality deltas remain pending.",
+  "pending_live_checks": [
+    "Run live Anthropic comparison across Haiku 5.5, Sonnet 5.5, and routed policy on 30 non-train cases."
+  ],
+  "candidates": [
+    {
+      "model": "claude-haiku-5-5",
+      "split": "drafter_claude-haiku-5-5",
+      "total_emails": 30,
+      "reply_quality": 0.6589,
+      "avg_edit_distance": 0.6606,
+      "groundedness_rate": 1,
+      "intent_accuracy": 0.9667,
+      "risk_tier_accuracy": 1,
+      "correct_escalation_rate": 1,
+      "unsafe_auto_sends": 0,
+      "avg_cost_inr": 0.064148,
+      "total_cost_inr": 1.924447,
+      "p50_latency_ms": 197.91,
+      "p95_latency_ms": 245.93
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "split": "drafter_claude-sonnet-5-5",
+      "total_emails": 30,
+      "reply_quality": 0.6589,
+      "avg_edit_distance": 0.6606,
+      "groundedness_rate": 1,
+      "intent_accuracy": 0.9667,
+      "risk_tier_accuracy": 1,
+      "correct_escalation_rate": 1,
+      "unsafe_auto_sends": 0,
+      "avg_cost_inr": 1.282962,
+      "total_cost_inr": 38.48885,
+      "p50_latency_ms": 191.71,
+      "p95_latency_ms": 249.48
+    },
+    {
+      "model": "routed(haiku_low_risk+sonnet_sensitive)",
+      "split": "drafter_routed",
+      "total_emails": 30,
+      "reply_quality": 0.6589,
+      "avg_edit_distance": 0.6606,
+      "groundedness_rate": 1,
+      "intent_accuracy": 0.9667,
+      "risk_tier_accuracy": 1,
+      "correct_escalation_rate": 1,
+      "unsafe_auto_sends": 0,
+      "avg_cost_inr": 0.438791,
+      "total_cost_inr": 13.163717,
+      "p50_latency_ms": 197.55,
+      "p95_latency_ms": 229.9
+    }
+  ]
+}
