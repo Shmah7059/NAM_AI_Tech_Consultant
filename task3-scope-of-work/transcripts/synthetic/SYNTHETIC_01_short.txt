@@ -1,0 +1,9 @@
+# PROVENANCE: SYNTHETIC_TEST_FIXTURE (DO NOT MIX WITH REAL RECORDINGS)
+# SCENARIO: short_meeting
+[00:00:08] Consultant (Elena): Good morning Nadia, thanks for booking time for Metro Artisan Directory. What are the critical items for Phase 1?
+[00:00:18] Client (Nadia): First, once our DNS A-records point over, we need custom domain SSL enabled and automatic HTTPS redirection turned on across all pages.
+[00:00:32] Client (Nadia): Second, we have a UTF-8 spreadsheet of 650 artisans to import cleanly without firing welcome emails until launch day.
+[00:00:46] Consultant (Elena): Got it. Anything custom beyond onboarding setup?
+[00:00:55] Client (Nadia): Yes—we want a custom multi-vendor escrow milestone payout engine so buyers hold deposits until an artisan marks custom furniture delivered. Also can you make the browse page look more premium and modern overall?
+[00:01:14] Consultant (Elena): Helpful. Any budget ceiling we should plan around for Q1?
+[00:01:22] Client (Nadia): Around $3,500 total if possible, though tell us honestly what fits versus what moves to Phase 2.

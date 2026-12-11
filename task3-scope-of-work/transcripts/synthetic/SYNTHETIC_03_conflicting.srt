@@ -1,0 +1,33 @@
+NOTE PROVENANCE: SYNTHETIC_TEST_FIXTURE (conflicting SubRip requirements)
+
+1
+00:00:05,000 --> 00:00:18,000
+Marcus: Welcome to CivicBuild scoping. Quick rule up front: community directory submissions and classified posts must go live instantaneously with zero delay or review queue.
+
+2
+00:00:19,000 --> 00:00:34,000
+Priya (Consultant): Understood—so instant unmoderated publishing? Wait, how do you want refunds handled for annual builders?
+
+3
+00:00:35,000 --> 00:00:52,000
+Marcus: Our marketing banner says every member gets an unconditional 100% automatic refund button inside their dashboard at any time within 30 days.
+
+4
+00:00:53,000 --> 00:01:12,000
+Rachel (Compliance): Hang on Marcus, our legal bylaws state recurring subscriptions only stop future billing—no automatic self-serve retroactive cash refunds without finance review!
+
+5
+00:01:13,000 --> 00:01:30,000
+Rachel (Compliance): Also on community posts, I have to override instant publishing: zero unreviewed community posts may ever show live publicly until an administrator approves them and bots are blocked with CAPTCHA.
+
+6
+00:01:31,000 --> 00:01:50,000
+Marcus: Fair enough—please flag those two conflicting rules clearly for our sign-off. Meanwhile, we definitely need 301 Redirect Manager rules for 120 renamed legacy WordPress builder URLs so SEO does not throw 404 errors.
+
+7
+00:01:51,000 --> 00:02:12,000
+Marcus: Oh and one custom integration request: build a bidirectional real-time SAP ERP purchase-order bridge, and let's make the member onboarding tour more intuitive somehow.
+
+8
+00:02:13,000 --> 00:02:28,000
+Priya (Consultant): Noted all of that including the contradictions on post moderation and retroactive refunds, plus the vague onboarding request and SAP bridge.

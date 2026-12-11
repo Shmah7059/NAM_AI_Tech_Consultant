@@ -1,0 +1,38 @@
+WEBVTT
+
+NOTE PROVENANCE: SYNTHETIC_TEST_FIXTURE (noisy multi-speaker coffee-shop WebVTT)
+
+
+
+00:00:05.000 --> 00:00:14.000
+<v Consultant>Hey Tariq, sorry about the espresso machine background—can you hear me okay on your headset?</v>
+
+00:00:15.000 --> 00:00:26.000
+<v Tariq>Yeah, um, wait, hold on let me mute my Slack [clattering cups]... alright uh basically we run PetCare Vet Directory.</v>
+
+00:00:27.000 --> 00:00:41.000
+<v OfficeGuest>Hey Tariq did you grab the UPS box? [inaudible] Sorry—oh you're on a call, my bad!</v>
+
+00:00:42.000 --> 00:00:58.000
+<v Tariq>No worries. Uh okay so item one: we want role addresses like care@ and info@ forwarded to outside Gmail inboxes without buying paid full mailbox seats, and make sure SPF DNS is clean.</v>
+
+00:00:59.000 --> 00:01:15.000
+<v Consultant>Got it, email forwarders without full seats plus SPF. Keep going despite the background noise.</v>
+
+00:01:16.000 --> 00:01:36.000
+<v Tariq>Um also whenever anyone shares a clinic profile on social platforms, uh, we want an Open Graph fallback image and Twitter Summary Card with Large Image configured cleanly. Oh and make search prettier—whatever looks modern.</v>
+
+00:01:37.000 --> 00:01:55.000
+<v Tariq>Wait let me check my notes... right, our designer wants custom CSS font overrides pasted somewhere core software upgrades will never overwrite.</v>
+
+00:01:56.000 --> 00:02:18.000
+<v Consultant>Makes sense. Anything outside built-in configuration?</v>
+
+00:02:19.000 --> 00:02:45.000
+<v Tariq>Actually yes, uh, we need a custom automated nightly scraper syncing clinic DEA/state veterinary license verification numbers into profile badges. Budget-wise the partners hinted keeping consulting around $4,200.</v>
+
+00:03:00.000 --> 00:03:18.000
+<v OfficeGuest>Wait does anyone want sparkling water before I walk to the kitchen?</v>
+
+00:03:19.000 --> 00:03:40.000
+<v Tariq>I'm good thanks. Wait sorry Consultant, lost my train of thought—uh where was the dog walking post I mentioned? Actually never mind, focus on email forwarders, social cards, safe CSS overrides, and that custom state veterinary license scraper.</v>

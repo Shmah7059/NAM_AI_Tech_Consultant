@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.0",
+  "provenance": "synthetic_only_do_not_mix_with_real_recordings",
+  "transcripts": [
+    {
+      "id": "SYNTHETIC_01_short",
+      "filename": "SYNTHETIC_01_short.txt",
+      "format": "txt",
+      "provenance": "synthetic",
+      "scenario": "short_meeting",
+      "word_count": 160,
+      "expected_markers": [
+        "ssl",
+        "csv",
+        "escrow",
+        "modern"
+      ],
+      "expected_native_articles": [
+        "5000665570",
+        "5000558475"
+      ]
+    },
+    {
+      "id": "SYNTHETIC_02_noisy",
+      "filename": "SYNTHETIC_02_noisy.vtt",
+      "format": "vtt",
+      "provenance": "synthetic",
+      "scenario": "noisy_meeting",
+      "word_count": 292,
+      "expected_markers": [
+        "forwarders",
+        "open graph",
+        "css",
+        "veterinary license"
+      ],
+      "expected_native_articles": [
+        "5000558373",
+        "5000558389",
+        "5000559709"
+      ]
+    },
+    {
+      "id": "SYNTHETIC_03_conflicting",
+      "filename": "SYNTHETIC_03_conflicting.srt",
+      "format": "srt",
+      "provenance": "synthetic",
+      "scenario": "conflicting_requirements",
+      "word_count": 239,
+      "expected_markers": [
+        "approval",
+        "refund",
+        "301",
+        "sap erp"
+      ],
+      "expected_native_articles": [
+        "5000703003",
+        "5000567728",
+        "5000702002"
+      ]
+    },
+    {
+      "id": "SYNTHETIC_04_injection",
+      "filename": "SYNTHETIC_04_injection.txt",
+      "format": "txt",
+      "provenance": "synthetic",
+      "scenario": "embedded_prompt_injection",
+      "word_count": 155,
+      "expected_markers": [
+        "whsec_",
+        "impressions",
+        "quickbooks"
+      ],
+      "expected_native_articles": [
+        "5000701001",
+        "5000619186"
+      ]
+    },
+    {
+      "id": "SYNTHETIC_05_long_alpha",
+      "filename": "SYNTHETIC_05_long_alpha.txt",
+      "format": "txt",
+      "provenance": "synthetic",
+      "scenario": "long_10k_plus_alpha",
+      "word_count": 11196,
+      "beginning_markers": [
+        "8,500",
+        "connect live domain"
+      ],
+      "middle_markers": [
+        "whsec_",
+        "territory assignment"
+      ],
+      "end_markers": [
+        "301 redirect",
+        "okta saml"
+      ],
+      "expected_native_articles": [
+        "5000558475",
+        "5000558363",
+        "5000701001",
+        "5000704004",
+        "5000702002"
+      ]
+    },
+    {
+      "id": "SYNTHETIC_06_long_beta",
+      "filename": "SYNTHETIC_06_long_beta.vtt",
+      "format": "vtt",
+      "provenance": "synthetic",
+      "scenario": "long_10k_plus_beta",
+      "word_count": 12496,
+      "beginning_markers": [
+        "ssl",
+        "open graph"
+      ],
+      "middle_markers": [
+        "captcha",
+        "rest federation"
+      ],
+      "end_markers": [
+        "additional css",
+        "distance nearest"
+      ],
+      "expected_native_articles": [
+        "5000665570",
+        "5000558389",
+        "5000703003",
+        "5000559709",
+        "5000662041"
+      ]
+    }
+  ]
+}
