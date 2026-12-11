@@ -1,0 +1,25 @@
+{
+  "provenance": "synthetic meeting and simulated FixtureScopeClient",
+  "base_run_id": "meeting-one",
+  "change_order": {
+    "title": "Extra request outside scope: add a mobile app.",
+    "hours_likely": 4.0,
+    "price_likely_usd": 600.0,
+    "excluded_from_base_estimate": true
+  },
+  "incremental": {
+    "run_id": "meeting-one~f56b88914bc9",
+    "elapsed_ms": 302.423,
+    "tokens_in": 12751,
+    "tokens_out": 3020,
+    "cost_inr": 3.87764
+  },
+  "full_replay": {
+    "run_id": "meeting-one~1467ee184864",
+    "elapsed_ms": 419.135,
+    "tokens_in": 12325,
+    "tokens_out": 3560,
+    "cost_inr": 3.49435
+  },
+  "identical_meeting_and_plan": true
+}
