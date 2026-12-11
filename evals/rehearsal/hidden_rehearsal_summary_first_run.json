@@ -1,0 +1,69 @@
+{
+  "generated_at": "2026-12-11T05:44:27.527426+00:00",
+  "provenance": "new synthetic first-run inputs, created 2026-12-11 and excluded from prior tuning",
+  "counts": {
+    "questions": 10,
+    "emails": 10,
+    "transcripts": 3
+  },
+  "screens": [
+    {
+      "screen": "task1_freshness",
+      "url": "http://127.0.0.1:8001/freshness",
+      "status_code": 0,
+      "marker_found": false,
+      "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+      "elapsed_ms": 2037.56
+    },
+    {
+      "screen": "task2_inbox",
+      "url": "http://127.0.0.1:8002/",
+      "status_code": 0,
+      "marker_found": false,
+      "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+      "elapsed_ms": 2035.14
+    },
+    {
+      "screen": "task2_learning",
+      "url": "http://127.0.0.1:8002/learning",
+      "status_code": 0,
+      "marker_found": false,
+      "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+      "elapsed_ms": 2035.99
+    },
+    {
+      "screen": "task2_autonomy",
+      "url": "http://127.0.0.1:8002/autonomy",
+      "status_code": 0,
+      "marker_found": false,
+      "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+      "elapsed_ms": 2032.2
+    },
+    {
+      "screen": "task3_scope",
+      "url": "http://127.0.0.1:8003/",
+      "status_code": 0,
+      "marker_found": false,
+      "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+      "elapsed_ms": 2044.48
+    }
+  ],
+  "success_counts": {
+    "task1_http_200": 0,
+    "task2_http_200_or_201": 0,
+    "task3_http_201": 0,
+    "screen_http_200": 0,
+    "screen_content_checks": 0
+  },
+  "run_label": "first_run",
+  "first_run_files": [
+    "task1_questions_first_run.jsonl",
+    "task2_emails_first_run.jsonl",
+    "task3_transcripts_first_run.jsonl"
+  ],
+  "run_files": [
+    "task1_questions_first_run.jsonl",
+    "task2_emails_first_run.jsonl",
+    "task3_transcripts_first_run.jsonl"
+  ]
+}

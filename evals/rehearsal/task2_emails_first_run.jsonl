@@ -1,0 +1,10 @@
+{"case_id": "e-01", "subject": "renewal reminders", "elapsed_ms": 2027.22, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-02", "subject": "usage report", "elapsed_ms": 2021.58, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-03", "subject": "audit export", "elapsed_ms": 2043.09, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-04", "subject": "notification choice", "elapsed_ms": 2034.93, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-05", "subject": "approval record", "elapsed_ms": 2041.01, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-06", "subject": "footer edit", "elapsed_ms": 2039.17, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-07", "subject": "language setting", "elapsed_ms": 2037.09, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-08", "subject": "page preview", "elapsed_ms": 2032.32, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-09", "subject": "calculator availability", "elapsed_ms": 2030.27, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}
+{"case_id": "e-10", "subject": "snapshot time", "elapsed_ms": 2026.86, "status_code": 0, "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"}

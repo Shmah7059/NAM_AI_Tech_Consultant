@@ -1,0 +1,75 @@
+{
+  "generated_at": "2026-12-11T06:03:20.380690+00:00",
+  "provenance": "new synthetic first-run inputs, created 2026-12-11 and excluded from prior tuning",
+  "counts": {
+    "questions": 10,
+    "emails": 10,
+    "transcripts": 3
+  },
+  "runtime": {
+    "llm_mode": "simulated fixture",
+    "retrieval_default_mode": "keyword",
+    "daily_sync_enabled": false
+  },
+  "screens": [
+    {
+      "screen": "task1_freshness",
+      "url": "http://127.0.0.1:8001/freshness",
+      "status_code": 200,
+      "content_type": "text/html; charset=utf-8",
+      "body_bytes": 2123,
+      "marker_found": true,
+      "elapsed_ms": 88.97
+    },
+    {
+      "screen": "task2_inbox",
+      "url": "http://127.0.0.1:8002/",
+      "status_code": 200,
+      "content_type": "text/html; charset=utf-8",
+      "body_bytes": 18580,
+      "marker_found": true,
+      "elapsed_ms": 38.69
+    },
+    {
+      "screen": "task2_learning",
+      "url": "http://127.0.0.1:8002/learning",
+      "status_code": 200,
+      "content_type": "text/html; charset=utf-8",
+      "body_bytes": 6625,
+      "marker_found": true,
+      "elapsed_ms": 67.26
+    },
+    {
+      "screen": "task2_autonomy",
+      "url": "http://127.0.0.1:8002/autonomy",
+      "status_code": 200,
+      "content_type": "text/html; charset=utf-8",
+      "body_bytes": 6875,
+      "marker_found": true,
+      "elapsed_ms": 61.06
+    },
+    {
+      "screen": "task3_scope",
+      "url": "http://127.0.0.1:8003/",
+      "status_code": 200,
+      "content_type": "text/html; charset=utf-8",
+      "body_bytes": 13992,
+      "marker_found": true,
+      "elapsed_ms": 83.42
+    }
+  ],
+  "success_counts": {
+    "task1_http_200": 10,
+    "task2_http_200_or_201": 10,
+    "task3_http_201": 3,
+    "screen_http_200": 5,
+    "screen_content_checks": 5
+  },
+  "run_label": "run_03",
+  "first_run_files": null,
+  "run_files": [
+    "task1_questions_run_03.jsonl",
+    "task2_emails_run_03.jsonl",
+    "task3_transcripts_run_03.jsonl"
+  ]
+}

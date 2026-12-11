@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-11",
+  "provenance": "synthetic",
+  "llm_mode": "fixture",
+  "retrieval_default_mode": "hybrid",
+  "health_at_start": {
+    "task2": 200,
+    "task1": 200,
+    "task3": 200
+  },
+  "result": "interrupted before case files were saved",
+  "observations": [
+    "Task 1 /v1/ask did not complete during the second attempt.",
+    "Task 1 health probe timed out while the request was pending.",
+    "No Task 1 llm_calls rows or completed request log lines were observed.",
+    "Cause was not proven; dense query embedding warmup is a suspected source."
+  ],
+  "first_run_files_preserved": true
+}
