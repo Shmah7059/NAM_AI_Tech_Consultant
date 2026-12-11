@@ -138,17 +138,24 @@ class Task1Client:
         if ask_resp.status_code == 200:
             data = ask_resp.json()
             raw_citations = data.get("citations") or []
-            citations = [
-                KBCitation(
-                    article_id=str(item.get("article_id", "")),
-                    title=str(item.get("title", "")),
-                    url=str(item.get("url", "")),
-                    snippet=str(item.get("snippet", "")),
-                    image_ids=[str(img) for img in (item.get("image_ids") or [])],
+            seen_ask_ids: set[str] = set()
+            citations: list[KBCitation] = []
+            for item in raw_citations:
+                if not isinstance(item, dict):
+                    continue
+                art_id = str(item.get("article_id", "")).strip()
+                if not art_id or art_id in seen_ask_ids:
+                    continue
+                seen_ask_ids.add(art_id)
+                citations.append(
+                    KBCitation(
+                        article_id=art_id,
+                        title=str(item.get("title", "")),
+                        url=str(item.get("url", "")),
+                        snippet=str(item.get("snippet", "")),
+                        image_ids=[str(img) for img in (item.get("image_ids") or [])],
+                    )
                 )
-                for item in raw_citations
-                if isinstance(item, dict) and str(item.get("article_id", "")).strip()
-            ]
             answer_md = str(data.get("answer_markdown", ""))
             status = str(data.get("status", "unknown"))
             confidence = float(data.get("confidence", 0.0) or 0.0)

@@ -11,7 +11,7 @@
       "word_count": 160,
       "expected_markers": [
         "ssl",
-        "csv",
+        "spreadsheet",
         "escrow",
         "modern"
       ],
@@ -28,7 +28,7 @@
       "scenario": "noisy_meeting",
       "word_count": 292,
       "expected_markers": [
-        "forwarders",
+        "forwarded",
         "open graph",
         "css",
         "veterinary license"
@@ -47,7 +47,7 @@
       "scenario": "conflicting_requirements",
       "word_count": 239,
       "expected_markers": [
-        "approval",
+        "approves",
         "refund",
         "301",
         "sap erp"

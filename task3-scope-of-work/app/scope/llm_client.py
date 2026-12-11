@@ -428,6 +428,7 @@ def _measure_vagueness(text: str) -> tuple[float, str | None]:
     vague_cues = (
         ("prettier", "Subjective visual term ('prettier') lacks acceptance criteria."),
         ("more modern", "Subjective aesthetic goal ('more modern') lacks design specs."),
+        ("more premium", "Subjective styling goal ('more premium') lacks design specs."),
         ("looks modern", "Undefined styling target ('looks modern')."),
         (
             "more intuitive",
@@ -774,7 +775,15 @@ def _fixture_solution_check(variables: dict[str, Any]) -> SolutionAssessment:
         "okta saml",
         "sub-filter drawer",
     )
-    vague_signals = ("prettier", "more modern", "looks modern", "more intuitive", "somehow")
+    vague_signals = (
+        "prettier",
+        "more modern",
+        "more premium",
+        "looks modern",
+        "more intuitive",
+        "somehow",
+    )
+    req_vagueness = float(req.get("vagueness", 0.0) or 0.0)
 
     if not task1_available:
         return SolutionAssessment(
@@ -807,7 +816,7 @@ def _fixture_solution_check(variables: dict[str, Any]) -> SolutionAssessment:
             kb_available=True,
         )
 
-    if any(sig in combined for sig in vague_signals):
+    if req_vagueness >= 0.7 or any(sig in combined for sig in vague_signals):
         return SolutionAssessment(
             requirement_id=req_id,
             delivery_mode="configuration",

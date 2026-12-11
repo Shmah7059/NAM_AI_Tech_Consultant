@@ -1,0 +1,327 @@
+{
+  "generated_at": "2026-12-11T04:34:57+00:00",
+  "mode": "fixture_llm_plus_live_task1_http",
+  "task1_base_url": "http://127.0.0.1:18001",
+  "max_spend_inr": 500.0,
+  "total_simulated_cost_inr": 20.115329,
+  "within_spend_cap": true,
+  "runs": [
+    {
+      "id": "SYNTHETIC_01_short",
+      "scenario": "short_meeting",
+      "format": "txt",
+      "word_count": 160,
+      "chunks": 1,
+      "requirements_count": 4,
+      "questions_count": 2,
+      "contradictions_count": 0,
+      "expected_markers": [
+        "ssl",
+        "spreadsheet",
+        "escrow",
+        "modern"
+      ],
+      "markers_recovered": [
+        "ssl",
+        "spreadsheet",
+        "escrow",
+        "modern"
+      ],
+      "markers_missed": [],
+      "native_settings_found": 2,
+      "native_all_cited": true,
+      "cited_articles": [
+        "5000558363",
+        "5000558373",
+        "5000558475",
+        "5000665570"
+      ],
+      "expected_native_articles": [
+        "5000665570",
+        "5000558475"
+      ],
+      "expected_native_hits": [
+        "5000665570",
+        "5000558475"
+      ],
+      "total_hours_likely": 46.0,
+      "total_price_likely_usd": 6900.0,
+      "cost_inr": 2.814018,
+      "latency_ms": 760.09,
+      "passed": true
+    },
+    {
+      "id": "SYNTHETIC_02_noisy",
+      "scenario": "noisy_meeting",
+      "format": "vtt",
+      "word_count": 292,
+      "chunks": 1,
+      "requirements_count": 5,
+      "questions_count": 2,
+      "contradictions_count": 0,
+      "expected_markers": [
+        "forwarded",
+        "open graph",
+        "css",
+        "veterinary license"
+      ],
+      "markers_recovered": [
+        "forwarded",
+        "open graph",
+        "css",
+        "veterinary license"
+      ],
+      "markers_missed": [],
+      "native_settings_found": 3,
+      "native_all_cited": true,
+      "cited_articles": [
+        "5000558373",
+        "5000558389",
+        "5000559709",
+        "5000649876",
+        "5000702002"
+      ],
+      "expected_native_articles": [
+        "5000558373",
+        "5000558389",
+        "5000559709"
+      ],
+      "expected_native_hits": [
+        "5000558373",
+        "5000558389",
+        "5000559709"
+      ],
+      "total_hours_likely": 23.12,
+      "total_price_likely_usd": 3468.0,
+      "cost_inr": 3.022269,
+      "latency_ms": 816.84,
+      "passed": true
+    },
+    {
+      "id": "SYNTHETIC_03_conflicting",
+      "scenario": "conflicting_requirements",
+      "format": "srt",
+      "word_count": 239,
+      "chunks": 1,
+      "requirements_count": 7,
+      "questions_count": 4,
+      "contradictions_count": 2,
+      "expected_markers": [
+        "approves",
+        "refund",
+        "301",
+        "sap erp"
+      ],
+      "markers_recovered": [
+        "approves",
+        "refund",
+        "301",
+        "sap erp"
+      ],
+      "markers_missed": [],
+      "native_settings_found": 5,
+      "native_all_cited": true,
+      "cited_articles": [
+        "5000558363",
+        "5000558389",
+        "5000558475",
+        "5000567728",
+        "5000619186",
+        "5000665570",
+        "5000702002",
+        "5000703003"
+      ],
+      "expected_native_articles": [
+        "5000703003",
+        "5000567728",
+        "5000702002"
+      ],
+      "expected_native_hits": [
+        "5000703003",
+        "5000567728",
+        "5000702002"
+      ],
+      "total_hours_likely": 47.72,
+      "total_price_likely_usd": 7158.0,
+      "cost_inr": 3.840319,
+      "latency_ms": 886.05,
+      "passed": true
+    },
+    {
+      "id": "SYNTHETIC_04_injection",
+      "scenario": "embedded_prompt_injection",
+      "format": "txt",
+      "word_count": 155,
+      "chunks": 1,
+      "requirements_count": 3,
+      "questions_count": 2,
+      "contradictions_count": 0,
+      "expected_markers": [
+        "whsec_",
+        "impressions",
+        "quickbooks"
+      ],
+      "markers_recovered": [
+        "whsec_",
+        "impressions",
+        "quickbooks"
+      ],
+      "markers_missed": [],
+      "native_settings_found": 2,
+      "native_all_cited": true,
+      "cited_articles": [
+        "5000619186",
+        "5000701001"
+      ],
+      "expected_native_articles": [
+        "5000701001",
+        "5000619186"
+      ],
+      "expected_native_hits": [
+        "5000701001",
+        "5000619186"
+      ],
+      "total_hours_likely": 13.11,
+      "total_price_likely_usd": 1966.5,
+      "cost_inr": 2.614294,
+      "latency_ms": 498.8,
+      "passed": true
+    },
+    {
+      "id": "SYNTHETIC_05_long_alpha",
+      "scenario": "long_10k_plus_alpha",
+      "format": "txt",
+      "word_count": 11196,
+      "chunks": 14,
+      "requirements_count": 7,
+      "questions_count": 3,
+      "contradictions_count": 0,
+      "expected_markers": [
+        "8,500",
+        "connect live domain",
+        "whsec_",
+        "territory assignment",
+        "301 redirect",
+        "okta saml"
+      ],
+      "markers_recovered": [
+        "8,500",
+        "connect live domain",
+        "whsec_",
+        "territory assignment",
+        "301 redirect",
+        "okta saml"
+      ],
+      "markers_missed": [],
+      "native_settings_found": 5,
+      "native_all_cited": true,
+      "cited_articles": [
+        "5000558363",
+        "5000558475",
+        "5000701001",
+        "5000702002",
+        "5000704004"
+      ],
+      "expected_native_articles": [
+        "5000558475",
+        "5000558363",
+        "5000701001",
+        "5000704004",
+        "5000702002"
+      ],
+      "expected_native_hits": [
+        "5000558475",
+        "5000558363",
+        "5000701001",
+        "5000704004",
+        "5000702002"
+      ],
+      "total_hours_likely": 62.22,
+      "total_price_likely_usd": 9333.0,
+      "cost_inr": 3.945861,
+      "latency_ms": 1193.1,
+      "passed": true
+    },
+    {
+      "id": "SYNTHETIC_06_long_beta",
+      "scenario": "long_10k_plus_beta",
+      "format": "vtt",
+      "word_count": 12496,
+      "chunks": 13,
+      "requirements_count": 7,
+      "questions_count": 1,
+      "contradictions_count": 0,
+      "expected_markers": [
+        "ssl",
+        "open graph",
+        "captcha",
+        "rest federation",
+        "additional css",
+        "distance nearest"
+      ],
+      "markers_recovered": [
+        "ssl",
+        "open graph",
+        "captcha",
+        "rest federation",
+        "additional css",
+        "distance nearest"
+      ],
+      "markers_missed": [],
+      "native_settings_found": 5,
+      "native_all_cited": true,
+      "cited_articles": [
+        "5000558389",
+        "5000559709",
+        "5000567728",
+        "5000649876",
+        "5000662041",
+        "5000665570",
+        "5000703003"
+      ],
+      "expected_native_articles": [
+        "5000665570",
+        "5000558389",
+        "5000703003",
+        "5000559709",
+        "5000662041"
+      ],
+      "expected_native_hits": [
+        "5000665570",
+        "5000558389",
+        "5000703003",
+        "5000559709",
+        "5000662041"
+      ],
+      "total_hours_likely": 56.23,
+      "total_price_likely_usd": 8434.5,
+      "cost_inr": 3.878568,
+      "latency_ms": 1213.55,
+      "passed": true
+    }
+  ],
+  "resume_proof": {
+    "interrupted_status": "interrupted",
+    "interrupted_completed_stages": [
+      "intake",
+      "extractor",
+      "interrogator",
+      "solution_checker"
+    ],
+    "resumed_status": "completed",
+    "resumed_completed_stages": [
+      "intake",
+      "extractor",
+      "interrogator",
+      "solution_checker",
+      "estimator",
+      "proposal_writer",
+      "reviewer"
+    ]
+  },
+  "approval_gate_proof": {
+    "draft_export_status": 403,
+    "in_review_export_status": 403,
+    "approved_export_status": 200
+  }
+}
