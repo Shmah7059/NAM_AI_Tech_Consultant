@@ -3,17 +3,93 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify, { type FastifyInstance } from "fastify";
+import { Task1RestClient, type Task1Client } from "./clients/task1Client.js";
 import { loadConfig, type AppConfig } from "./config.js";
+import {
+  AnthropicStructuredClient,
+  FixtureStructuredClient,
+  LlmUpstreamError,
+  type LlmClient,
+} from "./llm/claudeClient.js";
+import { InboxProcessor } from "./pipeline/processor.js";
 import { LLMCallLogger } from "./plumbing/llmLogger.js";
-import { loadPricing } from "./plumbing/pricing.js";
+import { loadPricing, type PricingTable } from "./plumbing/pricing.js";
+import { PromptRegistry } from "./plumbing/promptRegistry.js";
+import { SpendGuard } from "./plumbing/spendGuard.js";
+import { registerInboxRoutes } from "./server/routes.js";
+import { InboxStore } from "./storage/inboxStore.js";
 
-export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
+export interface BuildAppOverrides {
+  task1Client?: Task1Client;
+  llmClient?: LlmClient;
+}
+
+export function buildApp(
+  config: AppConfig = loadConfig(),
+  overrides?: BuildAppOverrides
+): FastifyInstance {
   mkdirSync(config.dataDir, { recursive: true });
-  if (existsSync(config.pricingPath)) {
-    loadPricing(config.pricingPath);
-  }
+  const pricing: PricingTable | null = existsSync(config.pricingPath)
+    ? loadPricing(config.pricingPath)
+    : null;
+
   const logger = new LLMCallLogger(path.join(config.dataDir, "llm_calls.sqlite"));
   logger.initSchema();
+
+  const store = new InboxStore(path.join(config.dataDir, "task2_inbox.sqlite"));
+  store.initSchema();
+
+  const spendGuard = new SpendGuard(logger, config.maxSpendInr);
+  const promptRegistry = new PromptRegistry(config.promptsDir);
+
+  const task1Client: Task1Client =
+    overrides?.task1Client ??
+    new Task1RestClient({
+      baseUrl: config.task1BaseUrl,
+      apiKey: config.task1ApiKey,
+      timeoutMs: config.task1TimeoutMs,
+      maxAttempts: config.task1MaxAttempts,
+    });
+
+  const getProcessor = (): InboxProcessor => {
+    let llm: LlmClient;
+    if (overrides?.llmClient) {
+      llm = overrides.llmClient;
+    } else if (config.useFixtureLlm) {
+      if (!pricing) throw new Error(`Missing pricing.json at ${config.pricingPath}`);
+      llm = new FixtureStructuredClient({
+        pricing,
+        usdInr: config.usdInr,
+        logger,
+        spendGuard,
+      });
+    } else if (config.anthropicApiKey.trim()) {
+      if (!pricing) throw new Error(`Missing pricing.json at ${config.pricingPath}`);
+      llm = new AnthropicStructuredClient({
+        apiKey: config.anthropicApiKey,
+        timeoutMs: config.anthropicTimeoutMs,
+        maxAttempts: config.anthropicMaxAttempts,
+        pricing,
+        usdInr: config.usdInr,
+        logger,
+        spendGuard,
+      });
+    } else {
+      throw new LlmUpstreamError(
+        "ANTHROPIC_API_KEY is not set and USE_FIXTURE_LLM=false. Set a key in .env or enable USE_FIXTURE_LLM=true."
+      );
+    }
+
+    return new InboxProcessor({
+      store,
+      task1: task1Client,
+      llm,
+      promptRegistry,
+      modelFast: config.modelFast,
+      modelBalanced: config.modelBalanced,
+      draftConfidenceThreshold: config.draftConfidenceThreshold,
+    });
+  };
 
   const app = Fastify({ logger: false });
 
@@ -37,6 +113,13 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
       version: config.serviceVersion,
       request_id: requestId,
     };
+  });
+
+  registerInboxRoutes(app, {
+    config,
+    store,
+    task1: task1Client,
+    getProcessor,
   });
 
   return app;

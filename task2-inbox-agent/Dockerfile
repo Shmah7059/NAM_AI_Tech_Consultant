@@ -16,6 +16,7 @@ COPY task2-inbox-agent/tsconfig.build.json /app/task2-inbox-agent/tsconfig.build
 WORKDIR /app/task2-inbox-agent
 RUN npm ci
 
+COPY task2-inbox-agent/emails /app/task2-inbox-agent/emails
 COPY task2-inbox-agent/src /app/task2-inbox-agent/src
 RUN npm run build
 

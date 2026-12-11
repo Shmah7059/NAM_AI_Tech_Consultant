@@ -6,8 +6,10 @@
   "description": "Inbox Agent service for AI Tech Consultant (Task 2, strict TypeScript)",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "gen:client": "tsx scripts/generate_task1_client.ts",
+    "eval:corpus": "tsx src/eval/runCorpusEval.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests scripts",
     "test": "vitest run",
     "start": "tsx src/index.ts"
   },

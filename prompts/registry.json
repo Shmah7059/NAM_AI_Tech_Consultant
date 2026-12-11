@@ -55,6 +55,50 @@
           "changelog": "Initial AnswerJudgeOutput rubric prompt for deterministic + LLM-judge quality evaluation."
         }
       }
+    },
+    "voice_guide": {
+      "active_version": "v1",
+      "description": "Versioned company tone, factual boundary, and refusal rules for Task 2 Inbox Agent.",
+      "versions": {
+        "v1": {
+          "file": "voice_guide/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial Task 2 company voice guide with strict no-promise and untrusted-email guardrails."
+        }
+      }
+    },
+    "inbox_classify": {
+      "active_version": "v1",
+      "description": "Structured triage classifier isolating untrusted inbound emails with XML boundaries.",
+      "versions": {
+        "v1": {
+          "file": "inbox_classify/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial InboxClassification prompt with injection & PII detection flags."
+        }
+      }
+    },
+    "inbox_draft": {
+      "active_version": "v1",
+      "description": "Grounded reply drafter using voice guide and Task 1 Knowledge Brain citations/images.",
+      "versions": {
+        "v1": {
+          "file": "inbox_draft/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial InboxDraftOutput prompt enforcing grounded Task 1 citations and review reasons."
+        }
+      }
+    },
+    "inbox_guard": {
+      "active_version": "v1",
+      "description": "Compliance and factual grounding check guarding Task 2 customer replies before review or send.",
+      "versions": {
+        "v1": {
+          "file": "inbox_guard/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial InboxGuardOutput prompt blocking ungrounded claims and risky auto-sends."
+        }
+      }
     }
   }
 }

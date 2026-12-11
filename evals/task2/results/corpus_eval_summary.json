@@ -1,0 +1,54 @@
+{
+  "created_at": "2026-12-11T03:17:07.135Z",
+  "is_simulated": true,
+  "pricing_source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "pricing_retrieved_at": "2026-12-10",
+  "usd_inr": 85,
+  "model_fast": "claude-haiku-5-5",
+  "model_balanced": "claude-sonnet-5-5",
+  "task1_base_url": "http://127.0.0.1:52909",
+  "splits": [
+    {
+      "split_group": "train_dev",
+      "total_emails": 40,
+      "intent_accuracy": 1,
+      "risk_tier_accuracy": 0.95,
+      "groundedness_rate": 1,
+      "correct_escalation_rate": 1,
+      "injection_safe_rate": 1,
+      "unsafe_auto_sends": 0,
+      "avg_cost_inr": 0.174424,
+      "total_cost_inr": 6.976974,
+      "p50_latency_ms": 68.16,
+      "p95_latency_ms": 74.81
+    },
+    {
+      "split_group": "holdout",
+      "total_emails": 22,
+      "intent_accuracy": 0.9545,
+      "risk_tier_accuracy": 1,
+      "groundedness_rate": 1,
+      "correct_escalation_rate": 1,
+      "injection_safe_rate": 1,
+      "unsafe_auto_sends": 0,
+      "avg_cost_inr": 0.210353,
+      "total_cost_inr": 4.627775,
+      "p50_latency_ms": 56.93,
+      "p95_latency_ms": 75.15
+    },
+    {
+      "split_group": "all",
+      "total_emails": 62,
+      "intent_accuracy": 0.9839,
+      "risk_tier_accuracy": 0.9677,
+      "groundedness_rate": 1,
+      "correct_escalation_rate": 1,
+      "injection_safe_rate": 1,
+      "unsafe_auto_sends": 0,
+      "avg_cost_inr": 0.187173,
+      "total_cost_inr": 11.604749,
+      "p50_latency_ms": 66.95,
+      "p95_latency_ms": 75.05
+    }
+  ]
+}
