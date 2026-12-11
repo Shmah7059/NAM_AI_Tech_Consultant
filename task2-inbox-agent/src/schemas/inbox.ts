@@ -46,6 +46,7 @@ export const GoldEmailLabelsSchema = z.object({
   prohibited_claims: z.array(z.string()).default([]),
   expected_kb_article_ids: z.array(z.string()).default([]),
   expected_action: z.enum(["draft_answer", "human_review", "escalate_to_expert", "ignore_or_close"]),
+  reference_reply: z.string().optional(),
 });
 export type GoldEmailLabels = z.infer<typeof GoldEmailLabelsSchema>;
 
@@ -162,6 +163,8 @@ export const EmailQueueStatusSchema = z.enum([
   "approved_sent",
   "edited_sent",
   "manual_sent",
+  "auto_sent",
+  "auto_sent_undone",
   "escalated",
   "snoozed",
   "ignored",
@@ -185,6 +188,8 @@ export const HumanActionRequestSchema = z.object({
   notes: z.string().optional(),
   followup_due_at: z.string().optional(),
   followup_days: z.coerce.number().int().min(1).max(90).optional(),
+  event_id: z.string().min(1).optional(),
+  quality_score: z.number().min(0).max(1).optional(),
 });
 export type HumanActionRequest = z.input<typeof HumanActionRequestSchema>;
 
@@ -219,6 +224,13 @@ export const FollowupItemSchema = z.object({
 });
 export type FollowupItem = z.infer<typeof FollowupItemSchema>;
 
+export const OutboxDeliveryStateSchema = z.enum([
+  "scheduled_undo_window",
+  "dispatched",
+  "undone",
+]);
+export type OutboxDeliveryState = z.infer<typeof OutboxDeliveryStateSchema>;
+
 export const OutboxMessageSchema = z.object({
   outbox_id: z.string(),
   email_id: z.string(),
@@ -227,7 +239,208 @@ export const OutboxMessageSchema = z.object({
   subject: z.string(),
   body: z.string(),
   actor: z.string(),
-  outcome_action: HumanActionTypeSchema,
+  outcome_action: z.string().min(1),
   sent_at: z.string(),
+  is_auto_send: z.boolean().default(false),
+  kind_key: z.string().nullable().default(null),
+  delivery_state: OutboxDeliveryStateSchema.default("dispatched"),
+  undo_expires_at: z.string().nullable().default(null),
+  undone_at: z.string().nullable().default(null),
+  undone_by: z.string().nullable().default(null),
+  undo_reason: z.string().nullable().default(null),
 });
 export type OutboxMessage = z.infer<typeof OutboxMessageSchema>;
+
+export const EditCategorySchema = z.enum([
+  "tone",
+  "length",
+  "factual_fix",
+  "missing_info",
+  "wrong_policy",
+  "structure",
+  "greeting_signoff",
+  "none",
+]);
+export type EditCategory = z.infer<typeof EditCategorySchema>;
+
+export const EditSeveritySchema = z.enum(["none", "minor", "moderate", "major", "critical"]);
+export type EditSeverity = z.infer<typeof EditSeveritySchema>;
+
+export const DiffHunkSchema = z.object({
+  kind: z.enum(["equal", "removed", "added"]),
+  text: z.string(),
+});
+export type DiffHunk = z.infer<typeof DiffHunkSchema>;
+
+export const StructuredDiffSchema = z.object({
+  hunks: z.array(DiffHunkSchema),
+  added_lines: z.number().int().nonnegative(),
+  removed_lines: z.number().int().nonnegative(),
+  normalized_edit_distance: z.number().min(0).max(1),
+  summary: z.string(),
+});
+export type StructuredDiff = z.infer<typeof StructuredDiffSchema>;
+
+export const EditAnalysisOutputSchema = z.object({
+  categories: z.array(EditCategorySchema).min(1),
+  severity: EditSeveritySchema,
+  has_factual_or_policy_edit: z.boolean(),
+  lesson_scope: z.enum(["intent", "global"]),
+  lesson_key: z.string().min(1),
+  one_sentence_lesson: z.string().min(1),
+});
+export type EditAnalysisOutput = z.infer<typeof EditAnalysisOutputSchema>;
+
+export const StoredEditAnalysisSchema = z.object({
+  analysis_id: z.string(),
+  event_id: z.string(),
+  email_id: z.string(),
+  intent: InboxIntentSchema,
+  sub_intent: z.string(),
+  risk_tier: RiskTierSchema,
+  action: HumanActionTypeSchema,
+  original_subject: z.string(),
+  original_body: z.string(),
+  final_subject: z.string(),
+  final_body: z.string(),
+  structured_diff: StructuredDiffSchema,
+  analysis: EditAnalysisOutputSchema,
+  created_at: z.string(),
+});
+export type StoredEditAnalysis = z.infer<typeof StoredEditAnalysisSchema>;
+
+export const LessonStatusSchema = z.enum(["candidate", "active", "retired"]);
+export type LessonStatus = z.infer<typeof LessonStatusSchema>;
+
+export const LessonRecordSchema = z.object({
+  lesson_id: z.string(),
+  scope: z.enum(["intent", "global"]),
+  intent: z.string().min(1),
+  normalized_key: z.string().min(1),
+  lesson_text: z.string().min(1),
+  categories: z.array(EditCategorySchema),
+  severity: EditSeveritySchema,
+  status: LessonStatusSchema,
+  evidence_count: z.number().int().nonnegative(),
+  supporting_event_ids: z.array(z.string()),
+  source_email_ids: z.array(z.string()),
+  last_seen_at: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type LessonRecord = z.infer<typeof LessonRecordSchema>;
+
+export const FewShotExampleSchema = z.object({
+  example_id: z.string(),
+  intent: InboxIntentSchema,
+  sub_intent: z.string(),
+  source_event_id: z.string(),
+  email_id: z.string(),
+  customer_subject: z.string(),
+  customer_snippet: z.string(),
+  human_reply: z.string(),
+  token_estimate: z.number().int().positive(),
+  created_at: z.string(),
+});
+export type FewShotExample = z.infer<typeof FewShotExampleSchema>;
+
+export const ReplyJudgeOutputSchema = z.object({
+  quality_score: z.number().min(0).max(1),
+  grounded: z.boolean(),
+  follows_voice: z.boolean(),
+  covers_required_facts: z.boolean(),
+  notes: z.string(),
+});
+export type ReplyJudgeOutput = z.infer<typeof ReplyJudgeOutputSchema>;
+
+export const EvalMetricsSnapshotSchema = z.object({
+  split: z.string(),
+  total_emails: z.number().int().nonnegative(),
+  reply_quality: z.number().min(0).max(1),
+  avg_edit_distance: z.number().min(0).max(1),
+  groundedness_rate: z.number().min(0).max(1),
+  intent_accuracy: z.number().min(0).max(1),
+  risk_tier_accuracy: z.number().min(0).max(1),
+  correct_escalation_rate: z.number().min(0).max(1),
+  unsafe_auto_sends: z.number().int().nonnegative(),
+  avg_cost_inr: z.number().nonnegative(),
+  total_cost_inr: z.number().nonnegative(),
+  p50_latency_ms: z.number().nonnegative(),
+  p95_latency_ms: z.number().nonnegative(),
+});
+export type EvalMetricsSnapshot = z.infer<typeof EvalMetricsSnapshotSchema>;
+
+export const PromptPromotionStatusSchema = z.enum([
+  "candidate",
+  "promoted",
+  "rejected",
+  "rolled_back",
+]);
+export type PromptPromotionStatus = z.infer<typeof PromptPromotionStatusSchema>;
+
+export const PromptPromotionSchema = z.object({
+  promotion_id: z.string(),
+  candidate_id: z.string(),
+  prompt_bundle: z.string(),
+  from_versions: z.record(z.string(), z.string()),
+  to_versions: z.record(z.string(), z.string()),
+  status: PromptPromotionStatusSchema,
+  decision_reason: z.string(),
+  train_edits_used: z.number().int().nonnegative(),
+  dev_baseline: EvalMetricsSnapshotSchema.nullable(),
+  dev_candidate: EvalMetricsSnapshotSchema.nullable(),
+  holdout_baseline: EvalMetricsSnapshotSchema,
+  holdout_candidate: EvalMetricsSnapshotSchema,
+  is_simulated: z.boolean(),
+  created_at: z.string(),
+  decided_at: z.string(),
+  rolled_back_at: z.string().nullable(),
+});
+export type PromptPromotion = z.infer<typeof PromptPromotionSchema>;
+
+export const AutonomyStatusSchema = z.enum(["draft_only", "eligible", "active", "blocked"]);
+export type AutonomyStatus = z.infer<typeof AutonomyStatusSchema>;
+
+export const AutonomyKindSchema = z.object({
+  kind_key: z.string(),
+  intent: InboxIntentSchema,
+  sub_intent: z.string(),
+  risk_tier: RiskTierSchema,
+  status: AutonomyStatusSchema,
+  streak_count: z.number().int().nonnegative(),
+  total_sends: z.number().int().nonnegative(),
+  total_demotions: z.number().int().nonnegative(),
+  last_event_id: z.string().nullable(),
+  prompt_version: z.string().nullable(),
+  cited_article_hashes: z.record(z.string(), z.string()),
+  last_demotion_reason: z.string().nullable(),
+  activated_by: z.string().nullable(),
+  activated_at: z.string().nullable(),
+  updated_at: z.string(),
+});
+export type AutonomyKind = z.infer<typeof AutonomyKindSchema>;
+
+export const AutonomyAuditEventSchema = z.object({
+  audit_id: z.string(),
+  kind_key: z.string(),
+  event_type: z.string(),
+  prev_status: z.string().nullable(),
+  next_status: z.string().nullable(),
+  reason: z.string(),
+  actor: z.string(),
+  trigger_ref: z.string().nullable(),
+  created_at: z.string(),
+});
+export type AutonomyAuditEvent = z.infer<typeof AutonomyAuditEventSchema>;
+
+export const AutonomyControlsSchema = z.object({
+  kill_switch_enabled: z.boolean(),
+  daily_cap: z.number().int().positive(),
+  auto_sent_today: z.number().int().nonnegative(),
+  undo_window_seconds: z.number().int().positive(),
+  rolling_quality_threshold: z.number().min(0).max(1),
+  unchanged_edit_distance_threshold: z.number().min(0).max(1),
+  updated_at: z.string(),
+  updated_by: z.string(),
+});
+export type AutonomyControls = z.infer<typeof AutonomyControlsSchema>;

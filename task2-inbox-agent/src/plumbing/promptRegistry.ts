@@ -66,10 +66,51 @@ function splitFrontmatter(raw: string, filePath: string): { meta: Record<string,
 export class PromptRegistry {
   private readonly promptsDir: string;
   private readonly registryPath: string;
+  private readonly activeOverrides = new Map<string, string>();
 
-  constructor(promptsDir: string) {
+  constructor(promptsDir: string, initialOverrides?: Record<string, string>) {
     this.promptsDir = promptsDir;
     this.registryPath = path.join(promptsDir, "registry.json");
+    if (initialOverrides) {
+      this.setActiveOverrides(initialOverrides);
+    }
+  }
+
+  setActiveOverrides(overrides: Record<string, string>): void {
+    this.activeOverrides.clear();
+    for (const [k, v] of Object.entries(overrides)) {
+      if (v.trim()) this.activeOverrides.set(k, v.trim());
+    }
+  }
+
+  setActiveVersion(name: string, version: string): void {
+    this.loadPrompt(name, version);
+    this.activeOverrides.set(name, version);
+  }
+
+  getActiveVersion(name: string): string {
+    return this.loadPrompt(name).version;
+  }
+
+  listPromptMetadata(): Array<{
+    name: string;
+    active_version: string;
+    default_version: string;
+    description: string;
+    versions: Record<string, { file: string; created_at: string; changelog: string }>;
+  }> {
+    if (!existsSync(this.registryPath)) {
+      throw new PromptRegistryError(`Prompt registry not found: ${this.registryPath}`);
+    }
+    const rawRegistry: unknown = JSON.parse(readFileSync(this.registryPath, "utf-8"));
+    const registry = RegistrySchema.parse(rawRegistry);
+    return Object.entries(registry.prompts).map(([name, defn]) => ({
+      name,
+      active_version: this.activeOverrides.get(name) ?? defn.active_version,
+      default_version: defn.active_version,
+      description: defn.description,
+      versions: defn.versions,
+    }));
   }
 
   loadPrompt(name: string, version?: string): LoadedPrompt {
@@ -82,7 +123,7 @@ export class PromptRegistry {
     if (!defn) {
       throw new PromptRegistryError(`Unknown prompt '${name}' in registry`);
     }
-    const targetVersion = version ?? defn.active_version;
+    const targetVersion = version ?? this.activeOverrides.get(name) ?? defn.active_version;
     const verMeta = defn.versions[targetVersion];
     if (!verMeta) {
       throw new PromptRegistryError(`Version '${targetVersion}' not found for prompt '${name}'`);

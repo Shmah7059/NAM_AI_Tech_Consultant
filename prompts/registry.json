@@ -64,6 +64,16 @@
           "file": "voice_guide/v1.md",
           "created_at": "2026-12-11",
           "changelog": "Initial Task 2 company voice guide with strict no-promise and untrusted-email guardrails."
+        },
+        "v2": {
+          "file": "voice_guide/v2.md",
+          "created_at": "2026-12-11",
+          "changelog": "Prompt 7 learned concise voice guide emphasizing exact KB labels and zero-filler structure."
+        },
+        "v2_bloated": {
+          "file": "voice_guide/v2_bloated.md",
+          "created_at": "2026-12-11",
+          "changelog": "Intentionally over-verbose regression candidate used to prove promotion gate rejection."
         }
       }
     },
@@ -86,6 +96,11 @@
           "file": "inbox_draft/v1.md",
           "created_at": "2026-12-11",
           "changelog": "Initial InboxDraftOutput prompt enforcing grounded Task 1 citations and review reasons."
+        },
+        "v2": {
+          "file": "inbox_draft/v2.md",
+          "created_at": "2026-12-11",
+          "changelog": "Prompt 7 concise drafter injecting token-capped active lessons and human few-shot examples."
         }
       }
     },
@@ -97,6 +112,28 @@
           "file": "inbox_guard/v1.md",
           "created_at": "2026-12-11",
           "changelog": "Initial InboxGuardOutput prompt blocking ungrounded claims and risky auto-sends."
+        }
+      }
+    },
+    "inbox_edit_analyze": {
+      "active_version": "v1",
+      "description": "Structured diff analyzer classifying human reply edits and extracting reusable lessons.",
+      "versions": {
+        "v1": {
+          "file": "inbox_edit_analyze/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial EditAnalysisOutput prompt for categorizing edits, severity, and one-sentence lessons."
+        }
+      }
+    },
+    "inbox_judge": {
+      "active_version": "v1",
+      "description": "Structured rubric judge evaluating candidate inbox replies on quality, grounding, voice, and facts.",
+      "versions": {
+        "v1": {
+          "file": "inbox_judge/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial ReplyJudgeOutput rubric evaluator for baseline vs candidate comparison."
         }
       }
     }

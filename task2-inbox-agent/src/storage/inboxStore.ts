@@ -91,7 +91,14 @@ CREATE TABLE IF NOT EXISTS outbox (
   body TEXT NOT NULL,
   actor TEXT NOT NULL,
   outcome_action TEXT NOT NULL,
-  sent_at TEXT NOT NULL
+  sent_at TEXT NOT NULL,
+  is_auto_send INTEGER NOT NULL DEFAULT 0,
+  kind_key TEXT,
+  delivery_state TEXT NOT NULL DEFAULT 'dispatched',
+  undo_expires_at TEXT,
+  undone_at TEXT,
+  undone_by TEXT,
+  undo_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_sent_at ON outbox(sent_at DESC);
 
@@ -108,6 +115,143 @@ CREATE TABLE IF NOT EXISTS followups (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_followups_bucket ON followups(bucket, due_at);
+
+CREATE TABLE IF NOT EXISTS edit_analyses (
+  analysis_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE,
+  email_id TEXT NOT NULL REFERENCES emails(email_id) ON DELETE CASCADE,
+  intent TEXT NOT NULL,
+  sub_intent TEXT NOT NULL,
+  risk_tier TEXT NOT NULL,
+  action TEXT NOT NULL,
+  original_subject TEXT NOT NULL,
+  original_body TEXT NOT NULL,
+  final_subject TEXT NOT NULL,
+  final_body TEXT NOT NULL,
+  structured_diff_json TEXT NOT NULL,
+  analysis_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_edit_analyses_intent ON edit_analyses(intent, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS lessons (
+  lesson_id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK(scope IN ('intent', 'global')),
+  intent TEXT NOT NULL,
+  normalized_key TEXT NOT NULL,
+  lesson_text TEXT NOT NULL,
+  categories_json TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('candidate', 'active', 'retired')),
+  evidence_count INTEGER NOT NULL DEFAULT 1,
+  supporting_event_ids_json TEXT NOT NULL,
+  source_email_ids_json TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(scope, intent, normalized_key)
+);
+CREATE INDEX IF NOT EXISTS idx_lessons_status_intent ON lessons(status, intent);
+
+CREATE TABLE IF NOT EXISTS few_shot_examples (
+  example_id TEXT PRIMARY KEY,
+  intent TEXT NOT NULL,
+  sub_intent TEXT NOT NULL,
+  source_event_id TEXT NOT NULL UNIQUE,
+  email_id TEXT NOT NULL,
+  customer_subject TEXT NOT NULL,
+  customer_snippet TEXT NOT NULL,
+  human_reply TEXT NOT NULL,
+  token_estimate INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_few_shot_intent ON few_shot_examples(intent, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS prompt_active_overrides (
+  prompt_name TEXT PRIMARY KEY,
+  active_version TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS prompt_promotions (
+  promotion_id TEXT PRIMARY KEY,
+  candidate_id TEXT NOT NULL,
+  prompt_bundle TEXT NOT NULL,
+  from_versions_json TEXT NOT NULL,
+  to_versions_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('candidate', 'promoted', 'rejected', 'rolled_back')),
+  decision_reason TEXT NOT NULL,
+  train_edits_used INTEGER NOT NULL DEFAULT 0,
+  dev_baseline_json TEXT,
+  dev_candidate_json TEXT,
+  holdout_baseline_json TEXT NOT NULL,
+  holdout_candidate_json TEXT NOT NULL,
+  is_simulated INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  decided_at TEXT NOT NULL,
+  rolled_back_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_promotions_created ON prompt_promotions(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS autonomy_kinds (
+  kind_key TEXT PRIMARY KEY,
+  intent TEXT NOT NULL,
+  sub_intent TEXT NOT NULL,
+  risk_tier TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('draft_only', 'eligible', 'active', 'blocked')),
+  streak_count INTEGER NOT NULL DEFAULT 0,
+  total_sends INTEGER NOT NULL DEFAULT 0,
+  total_demotions INTEGER NOT NULL DEFAULT 0,
+  last_event_id TEXT,
+  prompt_version TEXT,
+  cited_article_hashes_json TEXT NOT NULL DEFAULT '{}',
+  last_demotion_reason TEXT,
+  activated_by TEXT,
+  activated_at TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS autonomy_processed_events (
+  event_id TEXT PRIMARY KEY,
+  kind_key TEXT NOT NULL,
+  action TEXT NOT NULL,
+  qualified INTEGER NOT NULL,
+  processed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS autonomy_quality_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind_key TEXT NOT NULL,
+  event_id TEXT NOT NULL UNIQUE,
+  quality_score REAL NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_autonomy_quality_kind ON autonomy_quality_log(kind_key, id DESC);
+
+CREATE TABLE IF NOT EXISTS autonomy_audit (
+  audit_id TEXT PRIMARY KEY,
+  kind_key TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  prev_status TEXT,
+  next_status TEXT,
+  reason TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  trigger_ref TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_autonomy_audit_created ON autonomy_audit(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS autonomy_controls (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  kill_switch_enabled INTEGER NOT NULL DEFAULT 0,
+  daily_cap INTEGER NOT NULL DEFAULT 20,
+  undo_window_seconds INTEGER NOT NULL DEFAULT 300,
+  rolling_quality_threshold REAL NOT NULL DEFAULT 0.80,
+  unchanged_edit_distance_threshold REAL NOT NULL DEFAULT 0.08,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL
+);
 `;
 
 export interface InboxQueueItem {
@@ -148,18 +292,73 @@ function addDaysIso(days: number): string {
   return new Date(Date.now() + ms).toISOString();
 }
 
+function migrateOutboxColumns(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(outbox)").all() as Array<{ name: string }>;
+  const existing = new Set(cols.map((c) => c.name));
+  const additions: Array<[string, string]> = [
+    ["is_auto_send", "INTEGER NOT NULL DEFAULT 0"],
+    ["kind_key", "TEXT"],
+    ["delivery_state", "TEXT NOT NULL DEFAULT 'dispatched'"],
+    ["undo_expires_at", "TEXT"],
+    ["undone_at", "TEXT"],
+    ["undone_by", "TEXT"],
+    ["undo_reason", "TEXT"],
+  ];
+  for (const [col, def] of additions) {
+    if (!existing.has(col)) {
+      db.exec(`ALTER TABLE outbox ADD COLUMN ${col} ${def}`);
+    }
+  }
+}
+
+export function hydrateOutboxRow(row: Record<string, unknown>): OutboxMessage {
+  return OutboxMessageSchema.parse({
+    outbox_id: row["outbox_id"],
+    email_id: row["email_id"],
+    thread_id: row["thread_id"],
+    to_email: row["to_email"],
+    subject: row["subject"],
+    body: row["body"],
+    actor: row["actor"],
+    outcome_action: row["outcome_action"],
+    sent_at: row["sent_at"],
+    is_auto_send: Number(row["is_auto_send"] ?? 0) === 1,
+    kind_key: typeof row["kind_key"] === "string" ? row["kind_key"] : null,
+    delivery_state: typeof row["delivery_state"] === "string" ? row["delivery_state"] : "dispatched",
+    undo_expires_at: typeof row["undo_expires_at"] === "string" ? row["undo_expires_at"] : null,
+    undone_at: typeof row["undone_at"] === "string" ? row["undone_at"] : null,
+    undone_by: typeof row["undone_by"] === "string" ? row["undone_by"] : null,
+    undo_reason: typeof row["undo_reason"] === "string" ? row["undo_reason"] : null,
+  });
+}
+
 export class InboxStore {
   private readonly dbPath: string;
+  private schemaInitialized = false;
 
   constructor(dbPath: string) {
     this.dbPath = dbPath;
   }
 
+  openRawDb(): DatabaseSync {
+    return this.openDb();
+  }
+
   private openDb(): DatabaseSync {
     mkdirSync(path.dirname(this.dbPath), { recursive: true });
     const db = new DatabaseSync(this.dbPath);
-    db.exec(INBOX_DDL);
+    if (!this.schemaInitialized) {
+      db.exec(INBOX_DDL);
+      migrateOutboxColumns(db);
+      this.schemaInitialized = true;
+    } else {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
     return db;
+  }
+
+  getDbPath(): string {
+    return this.dbPath;
   }
 
   initSchema(): void {
@@ -375,8 +574,12 @@ export class InboxStore {
       const clauses: string[] = [];
       const params: string[] = [];
       if (filters?.status) {
-        clauses.push("d.status = ?");
-        params.push(filters.status);
+        if (filters.status === "pending_review") {
+          clauses.push("d.status IN ('pending_review', 'auto_sent_undone')");
+        } else {
+          clauses.push("d.status = ?");
+          params.push(filters.status);
+        }
       }
       if (filters?.followupBucket) {
         clauses.push("f.bucket = ?");
@@ -449,7 +652,7 @@ export class InboxStore {
       return {
         ...base,
         outcomes: outcomeRows.map((o) => OutcomeEventSchema.parse(o)),
-        outbox_messages: outboxRows.map((m) => OutboxMessageSchema.parse(m)),
+        outbox_messages: outboxRows.map((m) => hydrateOutboxRow(m)),
       };
     } finally {
       db.close();
@@ -466,10 +669,44 @@ export class InboxStore {
     followupDueAt?: string;
     followupDays?: number;
     expertTaskId?: string | null;
+    eventId?: string;
   }): InboxEmailDetail {
+    return this.recordActionWithEvent(input).detail;
+  }
+
+  recordActionWithEvent(input: {
+    emailId: string;
+    action: HumanActionType;
+    finalSubject?: string;
+    finalBody?: string;
+    actor: string;
+    notes?: string;
+    followupDueAt?: string;
+    followupDays?: number;
+    expertTaskId?: string | null;
+    eventId?: string;
+  }): { detail: InboxEmailDetail; event: OutcomeEvent; deduplicated: boolean } {
     const detail = this.getEmailDetail(input.emailId);
     if (!detail) {
       throw new Error(`Email '${input.emailId}' not found`);
+    }
+
+    if (input.eventId) {
+      const checkDb = this.openDb();
+      try {
+        const existingEvt = checkDb
+          .prepare("SELECT * FROM outcomes WHERE event_id = ? LIMIT 1")
+          .get(input.eventId) as Record<string, unknown> | undefined;
+        if (existingEvt) {
+          return {
+            detail,
+            event: OutcomeEventSchema.parse(existingEvt),
+            deduplicated: true,
+          };
+        }
+      } finally {
+        checkDb.close();
+      }
     }
 
     const now = new Date().toISOString();
@@ -513,6 +750,7 @@ export class InboxStore {
       fuReason = `Snoozed for follow-up until ${dueAt.slice(0, 10)}`;
     }
 
+    const eventId = input.eventId ?? `evt-${randomUUID().slice(0, 12)}`;
     const db = this.openDb();
     try {
       db.exec("BEGIN IMMEDIATE");
@@ -522,7 +760,6 @@ export class InboxStore {
          WHERE email_id = ?`
       ).run(nextStatus, input.expertTaskId ?? null, now, input.emailId);
 
-      const eventId = `evt-${randomUUID().slice(0, 12)}`;
       db.prepare(
         `INSERT INTO outcomes (
           event_id, email_id, action, original_subject, original_body,
@@ -544,8 +781,9 @@ export class InboxStore {
       if (writesOutbox) {
         db.prepare(
           `INSERT INTO outbox (
-            outbox_id, email_id, thread_id, to_email, subject, body, actor, outcome_action, sent_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            outbox_id, email_id, thread_id, to_email, subject, body, actor, outcome_action, sent_at,
+            is_auto_send, kind_key, delivery_state, undo_expires_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 'dispatched', NULL)`
         ).run(
           `out-${randomUUID().slice(0, 10)}`,
           input.emailId,
@@ -590,7 +828,213 @@ export class InboxStore {
 
     const updated = this.getEmailDetail(input.emailId);
     if (!updated) throw new Error(`Failed reloading email '${input.emailId}'`);
-    return updated;
+    const createdEvent = updated.outcomes.find((o) => o.event_id === eventId);
+    if (!createdEvent) throw new Error(`Failed reloading event '${eventId}'`);
+    return { detail: updated, event: createdEvent, deduplicated: false };
+  }
+
+  recordAutoSendOutbox(input: {
+    emailId: string;
+    threadId: string;
+    toEmail: string;
+    subject: string;
+    body: string;
+    kindKey: string;
+    undoWindowSeconds: number;
+    nowIso?: string;
+    followupDays?: number;
+  }): { outbox: OutboxMessage; detail: InboxEmailDetail } {
+    const sentAt = input.nowIso ?? new Date().toISOString();
+    const sentMs = Date.parse(sentAt);
+    const undoExpiresAt = new Date(sentMs + input.undoWindowSeconds * 1000).toISOString();
+    const outboxId = `out-${randomUUID().slice(0, 10)}`;
+    const dueAt = new Date(sentMs + Math.max(1, input.followupDays ?? 3) * 86_400_000).toISOString();
+
+    const db = this.openDb();
+    try {
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare(
+        `UPDATE drafts
+         SET status = 'auto_sent', updated_at = ?
+         WHERE email_id = ?`
+      ).run(sentAt, input.emailId);
+
+      db.prepare(
+        `INSERT INTO outbox (
+          outbox_id, email_id, thread_id, to_email, subject, body, actor, outcome_action, sent_at,
+          is_auto_send, kind_key, delivery_state, undo_expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'autonomy-engine', 'auto_send', ?, 1, ?, 'scheduled_undo_window', ?)`
+      ).run(
+        outboxId,
+        input.emailId,
+        input.threadId,
+        input.toEmail,
+        input.subject,
+        input.body,
+        sentAt,
+        input.kindKey,
+        undoExpiresAt
+      );
+
+      db.prepare(
+        `UPDATE followups
+         SET bucket = 'waiting_on_customer', due_at = ?, status = 'open',
+             reason = ?, updated_at = ?
+         WHERE email_id = ?`
+      ).run(
+        dueAt,
+        `Auto-sent (${input.kindKey}); undo window until ${undoExpiresAt}`,
+        sentAt,
+        input.emailId
+      );
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    } finally {
+      db.close();
+    }
+
+    const detail = this.getEmailDetail(input.emailId);
+    if (!detail) throw new Error(`Missing detail after auto-send for '${input.emailId}'`);
+    const outbox = detail.outbox_messages.find((m) => m.outbox_id === outboxId);
+    if (!outbox) throw new Error(`Missing outbox '${outboxId}'`);
+    return { outbox, detail };
+  }
+
+  finalizeMaturedAutoSends(nowIso: string = new Date().toISOString()): number {
+    const db = this.openDb();
+    try {
+      const info = db
+        .prepare(
+          `UPDATE outbox
+           SET delivery_state = 'dispatched'
+           WHERE delivery_state = 'scheduled_undo_window'
+             AND undo_expires_at IS NOT NULL
+             AND undo_expires_at <= ?`
+        )
+        .run(nowIso);
+      return Number(info.changes);
+    } finally {
+      db.close();
+    }
+  }
+
+  undoOutboxMessage(input: {
+    outboxId: string;
+    actor: string;
+    reason?: string;
+    nowIso?: string;
+  }): { status: "undone" | "not_found" | "expired" | "already_undone" | "not_autosend"; outbox?: OutboxMessage } {
+    const nowIso = input.nowIso ?? new Date().toISOString();
+    const db = this.openDb();
+    try {
+      const row = db
+        .prepare("SELECT * FROM outbox WHERE outbox_id = ? LIMIT 1")
+        .get(input.outboxId) as Record<string, unknown> | undefined;
+      if (!row) return { status: "not_found" };
+      const msg = hydrateOutboxRow(row);
+      if (!msg.is_auto_send) return { status: "not_autosend", outbox: msg };
+      if (msg.delivery_state === "undone") return { status: "already_undone", outbox: msg };
+      if (
+        msg.delivery_state === "dispatched" ||
+        (msg.undo_expires_at !== null && nowIso >= msg.undo_expires_at)
+      ) {
+        if (msg.delivery_state === "scheduled_undo_window") {
+          db.prepare("UPDATE outbox SET delivery_state = 'dispatched' WHERE outbox_id = ?").run(msg.outbox_id);
+        }
+        const refreshed = db.prepare("SELECT * FROM outbox WHERE outbox_id = ?").get(msg.outbox_id) as Record<string, unknown>;
+        return { status: "expired", outbox: hydrateOutboxRow(refreshed) };
+      }
+
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare(
+        `UPDATE outbox
+         SET delivery_state = 'undone', undone_at = ?, undone_by = ?, undo_reason = ?
+         WHERE outbox_id = ?`
+      ).run(nowIso, input.actor, input.reason ?? "Cancelled inside 5-minute undo window", msg.outbox_id);
+
+      db.prepare(
+        `UPDATE drafts
+         SET status = 'auto_sent_undone', review_reason = ?, auto_send_allowed = 0, updated_at = ?
+         WHERE email_id = ?`
+      ).run(
+        `Auto-send undone by ${input.actor}; returned for human review`,
+        nowIso,
+        msg.email_id
+      );
+
+      db.prepare(
+        `UPDATE followups
+         SET bucket = 'we_owe_reply', status = 'open', reason = ?, updated_at = ?
+         WHERE email_id = ?`
+      ).run("Auto-send undone within undo window; human owes reply", nowIso, msg.email_id);
+      db.exec("COMMIT");
+
+      const updatedRow = db
+        .prepare("SELECT * FROM outbox WHERE outbox_id = ?")
+        .get(msg.outbox_id) as Record<string, unknown>;
+      return { status: "undone", outbox: hydrateOutboxRow(updatedRow) };
+    } catch (err) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // no-op if not in txn
+      }
+      throw err;
+    } finally {
+      db.close();
+    }
+  }
+
+  countAutoSendsOnDate(datePrefix: string): number {
+    const db = this.openDb();
+    try {
+      const row = db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM outbox
+           WHERE is_auto_send = 1
+             AND delivery_state != 'undone'
+             AND substr(sent_at, 1, 10) = ?`
+        )
+        .get(datePrefix.slice(0, 10)) as { cnt: number };
+      return row.cnt;
+    } finally {
+      db.close();
+    }
+  }
+
+  findPriorAutoSendForThreadOrSender(threadId: string, fromEmail: string): { kind_key: string; email_id: string; outbox_id: string } | null {
+    const db = this.openDb();
+    try {
+      const row = db
+        .prepare(
+          `SELECT o.kind_key, o.email_id, o.outbox_id
+           FROM outbox o
+           WHERE o.is_auto_send = 1
+             AND o.delivery_state != 'undone'
+             AND o.kind_key IS NOT NULL
+             AND (o.thread_id = ? OR LOWER(o.to_email) = LOWER(?))
+           ORDER BY o.sent_at DESC
+           LIMIT 1`
+        )
+        .get(threadId, fromEmail) as { kind_key: string; email_id: string; outbox_id: string } | undefined;
+      return row ?? null;
+    } finally {
+      db.close();
+    }
+  }
+
+  setDraftReviewReason(emailId: string, reviewReason: string): void {
+    const db = this.openDb();
+    try {
+      db.prepare("UPDATE drafts SET review_reason = ?, auto_send_allowed = 0 WHERE email_id = ?").run(
+        reviewReason,
+        emailId
+      );
+    } finally {
+      db.close();
+    }
   }
 
   listOutbox(): OutboxMessage[] {
@@ -599,7 +1043,7 @@ export class InboxStore {
       const rows = db.prepare("SELECT * FROM outbox ORDER BY sent_at DESC").all() as Array<
         Record<string, unknown>
       >;
-      return rows.map((r) => OutboxMessageSchema.parse(r));
+      return rows.map((r) => hydrateOutboxRow(r));
     } finally {
       db.close();
     }
@@ -628,8 +1072,8 @@ export class InboxStore {
         .prepare(
           `SELECT
             COUNT(*) AS total_emails,
-            SUM(CASE WHEN status = 'pending_review' THEN 1 ELSE 0 END) AS pending_review,
-            SUM(CASE WHEN status IN ('approved_sent', 'edited_sent', 'manual_sent') THEN 1 ELSE 0 END) AS sent_count,
+            SUM(CASE WHEN status IN ('pending_review', 'auto_sent_undone') THEN 1 ELSE 0 END) AS pending_review,
+            SUM(CASE WHEN status IN ('approved_sent', 'edited_sent', 'manual_sent', 'auto_sent') THEN 1 ELSE 0 END) AS sent_count,
             SUM(CASE WHEN status = 'escalated' THEN 1 ELSE 0 END) AS escalated_count,
             SUM(CASE WHEN status = 'snoozed' THEN 1 ELSE 0 END) AS snoozed_count,
             SUM(CASE WHEN status = 'ignored' THEN 1 ELSE 0 END) AS ignored_count
