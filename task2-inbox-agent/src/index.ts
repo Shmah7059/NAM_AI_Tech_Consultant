@@ -17,7 +17,9 @@ import { loadPricing, type PricingTable } from "./plumbing/pricing.js";
 import { PromptRegistry } from "./plumbing/promptRegistry.js";
 import { SpendGuard } from "./plumbing/spendGuard.js";
 import { registerInboxRoutes } from "./server/routes.js";
+import { AutonomyStore } from "./storage/autonomyStore.js";
 import { InboxStore } from "./storage/inboxStore.js";
+import { LearningStore } from "./storage/learningStore.js";
 
 export interface BuildAppOverrides {
   task1Client?: Task1Client;
@@ -38,9 +40,19 @@ export function buildApp(
 
   const store = new InboxStore(path.join(config.dataDir, "task2_inbox.sqlite"));
   store.initSchema();
+  const learningStore = new LearningStore(store);
+  const autonomyStore = new AutonomyStore(store, {
+    dailyCap: config.autosendDailyCap,
+    undoWindowSeconds: config.undoWindowSeconds,
+    rollingQualityThreshold: config.rollingQualityThreshold,
+    unchangedEditDistanceThreshold: config.unchangedEditDistanceThreshold,
+  });
 
   const spendGuard = new SpendGuard(logger, config.maxSpendInr);
-  const promptRegistry = new PromptRegistry(config.promptsDir);
+  const promptRegistry = new PromptRegistry(
+    config.promptsDir,
+    learningStore.getActivePromptOverrides()
+  );
 
   const task1Client: Task1Client =
     overrides?.task1Client ??
@@ -51,21 +63,22 @@ export function buildApp(
       maxAttempts: config.task1MaxAttempts,
     });
 
-  const getProcessor = (): InboxProcessor => {
-    let llm: LlmClient;
+  const getLlm = (): LlmClient => {
     if (overrides?.llmClient) {
-      llm = overrides.llmClient;
-    } else if (config.useFixtureLlm) {
+      return overrides.llmClient;
+    }
+    if (config.useFixtureLlm) {
       if (!pricing) throw new Error(`Missing pricing.json at ${config.pricingPath}`);
-      llm = new FixtureStructuredClient({
+      return new FixtureStructuredClient({
         pricing,
         usdInr: config.usdInr,
         logger,
         spendGuard,
       });
-    } else if (config.anthropicApiKey.trim()) {
+    }
+    if (config.anthropicApiKey.trim()) {
       if (!pricing) throw new Error(`Missing pricing.json at ${config.pricingPath}`);
-      llm = new AnthropicStructuredClient({
+      return new AnthropicStructuredClient({
         apiKey: config.anthropicApiKey,
         timeoutMs: config.anthropicTimeoutMs,
         maxAttempts: config.anthropicMaxAttempts,
@@ -74,20 +87,26 @@ export function buildApp(
         logger,
         spendGuard,
       });
-    } else {
-      throw new LlmUpstreamError(
-        "ANTHROPIC_API_KEY is not set and USE_FIXTURE_LLM=false. Set a key in .env or enable USE_FIXTURE_LLM=true."
-      );
     }
+    throw new LlmUpstreamError(
+      "ANTHROPIC_API_KEY is not set and USE_FIXTURE_LLM=false. Set a key in .env or enable USE_FIXTURE_LLM=true."
+    );
+  };
 
+  const getProcessor = (): InboxProcessor => {
+    promptRegistry.setActiveOverrides(learningStore.getActivePromptOverrides());
     return new InboxProcessor({
       store,
+      learningStore,
+      autonomyStore,
       task1: task1Client,
-      llm,
+      llm: getLlm(),
       promptRegistry,
       modelFast: config.modelFast,
       modelBalanced: config.modelBalanced,
       draftConfidenceThreshold: config.draftConfidenceThreshold,
+      lessonTokenCap: config.lessonTokenCap,
+      fewShotTokenCap: config.fewShotTokenCap,
     });
   };
 
@@ -118,7 +137,11 @@ export function buildApp(
   registerInboxRoutes(app, {
     config,
     store,
+    learningStore,
+    autonomyStore,
+    promptRegistry,
     task1: task1Client,
+    getLlm,
     getProcessor,
   });
 

@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "gen:client": "tsx scripts/generate_task1_client.ts",
     "eval:corpus": "tsx src/eval/runCorpusEval.ts",
+    "eval:prompt7": "tsx src/eval/runPrompt7Evals.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
     "test": "vitest run",

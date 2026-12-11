@@ -26,11 +26,16 @@ function riskBadgeClass(risk: string): string {
 }
 
 function statusBadgeClass(status: string): string {
-  if (status === "approved_sent" || status === "edited_sent" || status === "manual_sent") {
+  if (
+    status === "approved_sent" ||
+    status === "edited_sent" ||
+    status === "manual_sent" ||
+    status === "auto_sent"
+  ) {
     return "badge-sent";
   }
   if (status === "escalated") return "badge-escalated";
-  if (status === "snoozed") return "badge-snoozed";
+  if (status === "snoozed" || status === "auto_sent_undone") return "badge-snoozed";
   if (status === "ignored") return "badge-ignored";
   return "badge-pending";
 }
@@ -46,6 +51,9 @@ export interface ThreePaneRenderInput {
   task1Healthy: boolean;
   task1StatusMessage: string;
   isFixtureLlm: boolean;
+  killSwitchEnabled?: boolean;
+  dailyCap?: number;
+  autoSentToday?: number;
   flashMessage?: string | null;
 }
 
@@ -60,14 +68,24 @@ export function renderThreePanePage(input: ThreePaneRenderInput): string {
         : input.outbox
             .map(
               (m) => `
-        <a class="email-item ${m.email_id === selectedId ? "active" : ""}" href="/?email_id=${encodeURIComponent(m.email_id)}&filter=outbox">
-          <div class="chip-row">
-            <span class="badge badge-sent">${escapeHtml(m.outcome_action)}</span>
-            <span class="meta-text">${escapeHtml(m.sent_at.slice(0, 16))}</span>
-          </div>
-          <div class="email-subject">${escapeHtml(m.subject)}</div>
-          <div class="meta-text">To: ${escapeHtml(m.to_email)} · Actor: ${escapeHtml(m.actor)}</div>
-        </a>`
+        <div class="email-item ${m.email_id === selectedId ? "active" : ""}">
+          <a href="/?email_id=${encodeURIComponent(m.email_id)}&filter=outbox" style="text-decoration:none; color:inherit; display:block;">
+            <div class="chip-row">
+              <span class="badge badge-sent">${escapeHtml(m.outcome_action)}</span>
+              <span class="badge badge-neutral">${escapeHtml(m.delivery_state)}</span>
+              <span class="meta-text">${escapeHtml(m.sent_at.slice(0, 16))}</span>
+            </div>
+            <div class="email-subject">${escapeHtml(m.subject)}</div>
+            <div class="meta-text">To: ${escapeHtml(m.to_email)} · Actor: ${escapeHtml(m.actor)}</div>
+          </a>
+          ${
+            m.is_auto_send && m.delivery_state === "scheduled_undo_window"
+              ? `<form method="post" action="/ui/outbox/${encodeURIComponent(m.outbox_id)}/undo" style="margin-top:6px;">
+                   <button class="btn btn-warn" type="submit">Undo Auto-Send</button>
+                 </form>`
+              : ""
+          }
+        </div>`
             )
             .join("")
       : filter === "we_owe_reply" || filter === "waiting_on_customer"
@@ -329,13 +347,19 @@ export function renderThreePanePage(input: ThreePaneRenderInput): string {
 </head>
 <body>
   <header class="topbar">
-    <h1>Task 2 — Customer Inbox Agent</h1>
+    <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+      <h1>Task 2 — Customer Inbox Agent</h1>
+      <nav aria-label="Task 2 Screens" style="display:flex; gap:8px;">
+        <a href="/" class="top-pill" style="background:#1d4ed8; color:#ffffff;">Inbox Review</a>
+        <a href="/learning" class="top-pill">Learning &amp; Rollback</a>
+        <a href="/autonomy" class="top-pill">Autonomy &amp; Outbox</a>
+      </nav>
+    </div>
     <div class="pill-row">
       <span class="top-pill">Total: ${String(input.counts.total_emails)}</span>
       <span class="top-pill">Pending Review: ${String(input.counts.pending_review)}</span>
-      <span class="top-pill">We Owe Reply: ${String(input.counts.we_owe_reply)}</span>
-      <span class="top-pill">Waiting Customer: ${String(input.counts.waiting_on_customer)}</span>
-      <span class="top-pill">Test Outbox: ${String(input.counts.outbox_count)}</span>
+      <span class="top-pill">Auto-Send Today: ${String(input.autoSentToday ?? 0)}/${String(input.dailyCap ?? 20)}</span>
+      <span class="top-pill ${input.killSwitchEnabled ? "err" : "ok"}">Kill Switch: ${input.killSwitchEnabled ? "HALTED" : "ARMED"}</span>
       <span class="top-pill ${input.task1Healthy ? "ok" : "err"}">
         Task 1 KB: ${input.task1Healthy ? "Connected" : `Degraded (${escapeHtml(input.task1StatusMessage)})`}
       </span>

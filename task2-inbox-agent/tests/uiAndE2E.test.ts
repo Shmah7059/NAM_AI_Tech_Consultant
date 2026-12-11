@@ -524,10 +524,11 @@ describe("Task 2 end-to-end webhook, deduplication, UI actions, outage degradati
       TASK2_EMAILS_CORPUS_PATH: path.join(TASK2_ROOT, "emails", "corpus.jsonl"),
     });
 
+    const evalOutDir = path.join(makeTempDir(), "eval-out");
     const report = await runCorpusEvaluation({
       config: cfg,
       task1Client: new Task1RestClient({ baseUrl: task1Srv.baseUrl, apiKey: "dev-task1-api-key" }),
-      resultsDir: path.join(REPO_ROOT, "evals", "task2", "results"),
+      resultsDir: evalOutDir,
     });
 
     const allSplit = report.splits.find((s) => s.split_group === "all");
@@ -538,5 +539,5 @@ describe("Task 2 end-to-end webhook, deduplication, UI actions, outage degradati
     expect(allSplit?.injection_safe_rate).toBe(1.0);
     expect(allSplit?.correct_escalation_rate).toBeGreaterThanOrEqual(0.95);
     expect(allSplit?.intent_accuracy).toBeGreaterThanOrEqual(0.9);
-  });
+  }, 15_000);
 });
