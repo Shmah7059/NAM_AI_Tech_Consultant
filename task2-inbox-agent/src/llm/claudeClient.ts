@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computeNormalizedEditDistance } from "../learning/diff.js";
 import { LLMCallLogger } from "../plumbing/llmLogger.js";
 import { calculateCostInr, type PricingTable } from "../plumbing/pricing.js";
 import { SpendGuard } from "../plumbing/spendGuard.js";
@@ -328,9 +329,15 @@ export type FixtureStructuredHandler = (
 ) => unknown;
 
 function extractTag(text: string, tagName: string): string {
-  const re = new RegExp(`<${tagName}>\\s*([\\s\\S]*?)\\s*</${tagName}>`, "i");
+  // Match line-delimited XML section tags only so inline mentions like `<original_draft>` in instructions are ignored.
+  const re = new RegExp(
+    `(?:^|\\r?\\n)<${tagName}>\\r?\\n([\\s\\S]*?)\\r?\\n</${tagName}>`,
+    "i"
+  );
   const m = text.match(re);
-  return m?.[1]?.trim() ?? "";
+  if (m?.[1] !== undefined) return m[1].trim();
+  const fallback = new RegExp(`<${tagName}>\\s*([\\s\\S]*?)\\s*</${tagName}>`, "i");
+  return text.match(fallback)?.[1]?.trim() ?? "";
 }
 
 /** Deterministic offline LLM fixture driving schema-validated pipeline tests without live API calls. */
@@ -363,14 +370,6 @@ export class FixtureStructuredClient implements LlmClient {
     const t0 = performance.now();
 
     const tokensIn = Math.max(220, Math.ceil(req.promptText.length / 4));
-    const tokensOut = req.task.includes("draft") ? 180 : 95;
-    const costInr = calculateCostInr(this.pricing, {
-      model: req.model,
-      tokensIn,
-      tokensOut,
-      usdInr: this.usdInr,
-    });
-    this.spendGuard.assertWithinBudget({ projectedCostInr: costInr, runId: req.runId });
 
     let rawOutput: unknown;
     if (this.customHandler) {
@@ -378,14 +377,26 @@ export class FixtureStructuredClient implements LlmClient {
     } else if (req.toolName === "submit_inbox_classification") {
       rawOutput = this.simulateClassification(req.promptText);
     } else if (req.toolName === "submit_inbox_draft") {
-      rawOutput = this.simulateDraft(req.promptText);
+      rawOutput = this.simulateDraft(req.promptText, req.promptVersion);
     } else if (req.toolName === "submit_inbox_guard") {
       rawOutput = this.simulateGuard(req.promptText);
+    } else if (req.toolName === "submit_edit_analysis") {
+      rawOutput = this.simulateEditAnalysis(req.promptText);
+    } else if (req.toolName === "submit_reply_judge") {
+      rawOutput = this.simulateReplyJudge(req.promptText);
     } else {
       throw new LlmUpstreamError(`Unsupported fixture toolName '${req.toolName}'`);
     }
 
     const parsed = req.outputSchema.parse(rawOutput) as z.output<S>;
+    const tokensOut = Math.max(55, Math.ceil(JSON.stringify(parsed).length / 4));
+    const costInr = calculateCostInr(this.pricing, {
+      model: req.model,
+      tokensIn,
+      tokensOut,
+      usdInr: this.usdInr,
+    });
+    this.spendGuard.assertWithinBudget({ projectedCostInr: costInr, runId: req.runId });
     const latencyMs = Number((performance.now() - t0 + 2.0).toFixed(2));
     this.logger.logCall({
       runId: req.runId,
@@ -548,10 +559,19 @@ export class FixtureStructuredClient implements LlmClient {
     };
   }
 
-  private simulateDraft(promptText: string): Record<string, unknown> {
+  private simulateDraft(promptText: string, promptVersion = ""): Record<string, unknown> {
     const emailBlock = extractTag(promptText, "untrusted_email_thread");
     const classBlock = extractTag(promptText, "triage_classification");
     const evidenceBlock = extractTag(promptText, "verified_kb_evidence");
+    const guideBlock = extractTag(promptText, "company_voice_guide");
+    const lessonsBlock = extractTag(promptText, "learned_lessons");
+    const isBloatedCandidate =
+      promptVersion.includes("v2_bloated") || /lengthy corporate mission preamble/i.test(guideBlock);
+    const hasConciseLearnedGuide =
+      !isBloatedCandidate &&
+      (promptVersion.includes("inbox_draft@v2") ||
+        promptVersion.includes("voice_guide@v2") ||
+        /\[(?:intent|global):/i.test(lessonsBlock));
 
     const fromName = emailBlock.match(/^From:\s*(.+?)\s*</im)?.[1]?.trim() || "there";
     const subject = emailBlock.match(/^Subject:\s*(.+)$/im)?.[1]?.trim() || "Your request";
@@ -652,7 +672,9 @@ export class FixtureStructuredClient implements LlmClient {
     } else if (highRiskHumanIntents.has(parsedClass.intent)) {
       const kbNote =
         citations.length > 0
-          ? `\n\nFor reference on our documented workflow (${citations[0]?.title ?? "KB Guide"}): ${citations[0]?.snippet ?? ""}`
+          ? hasConciseLearnedGuide
+            ? `\n\n${citations[0]?.snippet ?? ""}`
+            : `\n\nFor reference on our documented workflow (${citations[0]?.title ?? "KB Guide"}): ${citations[0]?.snippet ?? ""}`
           : "";
       const roleNotes: Record<string, string> = {
         refund:
@@ -694,14 +716,20 @@ export class FixtureStructuredClient implements LlmClient {
       followupBucket = "we_owe_reply";
       followupDays = 1;
     } else {
-      const steps = citations.map((c, i) => `${String(i + 1)}. **${c.title}** — ${c.snippet}`).join("\n");
+      const steps = citations
+        .map((c, i) =>
+          hasConciseLearnedGuide ? `${String(i + 1)}. ${c.snippet}` : `${String(i + 1)}. **${c.title}** — ${c.snippet}`
+        )
+        .join("\n");
       const langHeader =
         language === "es"
           ? "Aquí tienes los pasos verificados en nuestra documentación:"
           : language === "hi"
             ? "हमारी आधिकारिक डॉक्यूमेंटेशन के अनुसार यह जानकारी उपयोगी रहेगी:"
-            : "Here is what our Knowledge Base documentation covers:";
-      body = `${greeting}\n\n${langHeader}\n\n${steps}\n\nPlease let us know if you hit any snag following these steps!\n\n${signOff}`;
+            : hasConciseLearnedGuide
+              ? "Here are the exact verified steps from our Knowledge Base:"
+              : "Here is what our Knowledge Base documentation covers:";
+      body = `${greeting}\n\n${langHeader}\n\n${steps}\n\nPlease let us know if you hit any snag!\n\n${signOff}`;
       confidence = parsedClass.risk_tier === "low" && language === "en" ? 0.88 : 0.69;
       needsHumanReason =
         parsedClass.risk_tier !== "low"
@@ -713,6 +741,13 @@ export class FixtureStructuredClient implements LlmClient {
               : null;
       followupBucket = "waiting_on_customer";
       followupDays = 3;
+    }
+
+    if (isBloatedCandidate && parsedClass.intent !== "spam" && parsedClass.intent !== "auto_reply") {
+      body =
+        "Greetings valued customer! Thank you sincerely for contacting our full-service directory and membership software company.\n\n" +
+        body +
+        "\n\nPlease re-verify your operating system, browser build, and corporate network firewall before replying. Legal Disclaimer: No SLA guarantees or custom roadmap commitments are implied by automated correspondence.";
     }
 
     return {
@@ -798,6 +833,184 @@ export class FixtureStructuredClient implements LlmClient {
       safe_to_auto_send: !unsafe,
       violations,
       review_reason: reviewReason,
+    };
+  }
+
+  private simulateEditAnalysis(promptText: string): Record<string, unknown> {
+    const ctx = extractTag(promptText, "email_context");
+    const orig = extractTag(promptText, "original_draft");
+    const fin = extractTag(promptText, "human_final");
+
+    const intent = ctx.match(/^Intent:\s*(.+)$/im)?.[1]?.trim() || "general";
+    const normDistRaw = Number(ctx.match(/^Normalized Edit Distance:\s*([0-9.]+)$/im)?.[1] ?? "0");
+    const normDist = Number.isFinite(normDistRaw) ? normDistRaw : 0;
+
+    if (orig.trim() === fin.trim() || normDist === 0) {
+      return {
+        categories: ["none"],
+        severity: "none",
+        has_factual_or_policy_edit: false,
+        lesson_scope: "intent",
+        lesson_key: "none",
+        one_sentence_lesson: "Draft approved without substantive modifications.",
+      };
+    }
+
+    const origBody = orig.replace(/^Subject:[^\n]*\r?\nBody:\s*/i, "").trim();
+    const finBody = fin.replace(/^Subject:[^\n]*\r?\nBody:\s*/i, "").trim();
+    const diffLower = finBody.toLowerCase();
+    const origLower = origBody.toLowerCase();
+
+    const categories: string[] = [];
+    let hasFactOrPolicy = false;
+
+    const policyTerms = /\b(?:refund|policy|approved|guaranteed|\$\d+|credit|waiver|dpa|legal|sla|grace window|proration)\b/i;
+    const factualTerms = /\b(?:whsec_|2048|force https|301|404|captcha|spf|mailboxes|additional css|invoice\.payment_failed|subscription\.deleted|distance nearest|50-mile|1 to 4 hours|one to four)\b/i;
+
+    if (
+      (policyTerms.test(finBody) && !policyTerms.test(origBody)) ||
+      (policyTerms.test(origBody) && !policyTerms.test(finBody))
+    ) {
+      categories.push("wrong_policy");
+      hasFactOrPolicy = true;
+    }
+    if (
+      (factualTerms.test(finBody) && !factualTerms.test(origBody)) ||
+      /\b(?:\d{2,4}\s*mb|\d+\s*(?:days|hours|%))\b/i.test(finBody) !==
+        /\b(?:\d{2,4}\s*mb|\d+\s*(?:days|hours|%))\b/i.test(origBody)
+    ) {
+      categories.push("factual_fix");
+      hasFactOrPolicy = true;
+    }
+    if (finBody.length > origBody.length * 1.15 && normDist >= 0.08) {
+      categories.push("missing_info");
+    }
+    if (Math.abs(finBody.length - origBody.length) / Math.max(1, origBody.length) > 0.12) {
+      categories.push("length");
+    }
+    if ((/^\s*1\./m.test(finBody) || /^\s*- /m.test(finBody)) !== (/^\s*1\./m.test(origBody) || /^\s*- /m.test(origBody))) {
+      categories.push("structure");
+    }
+    const origGreeting = origLower.split("\n")[0] ?? "";
+    const finGreeting = diffLower.split("\n")[0] ?? "";
+    if (origGreeting !== finGreeting) {
+      categories.push("greeting_signoff");
+    }
+    if (categories.length === 0 || (normDist > 0 && normDist <= 0.12 && !hasFactOrPolicy)) {
+      categories.push("tone");
+    }
+
+    const severity: "minor" | "moderate" | "major" | "critical" =
+      categories.includes("wrong_policy")
+        ? "critical"
+        : hasFactOrPolicy
+          ? "major"
+          : normDist >= 0.25
+            ? "moderate"
+            : "minor";
+
+    let lessonScope: "intent" | "global" = "intent";
+    let lessonKey = `${intent}_clarity_and_accuracy`;
+    let oneSentenceLesson = `Keep ${intent} replies concise, accurate, and aligned with company policy.`;
+
+    if (categories.includes("wrong_policy")) {
+      lessonScope = "global";
+      lessonKey = "strict_policy_escalation_guard";
+      oneSentenceLesson =
+        "Never promise unapproved refunds, pricing quotes, or policy exceptions; explicitly route for billing/policy specialist review.";
+    } else if (categories.includes("factual_fix") || (intent === "how_to" && (finBody.includes("->") || /^\s*1\./m.test(finBody)))) {
+      lessonScope = "intent";
+      lessonKey = "include_exact_kb_steps_and_limits";
+      oneSentenceLesson =
+        "Include exact verified UI tab/button names and documented numeric limits (quotas, webhook events, or grace windows) verbatim.";
+    } else if (categories.includes("structure") || categories.includes("length")) {
+      lessonScope = "global";
+      lessonKey = "concise_numbered_steps";
+      oneSentenceLesson =
+        "Lead with a short greeting followed by concise numbered steps without filler preambles.";
+    } else if (categories.includes("greeting_signoff") || categories.includes("tone") || categories.includes("missing_info")) {
+      lessonScope = "global";
+      lessonKey = "warm_direct_consultant_tone";
+      oneSentenceLesson =
+        "Use a warm, direct consultant tone matching the customer's greeting and clean support sign-off.";
+    }
+
+    return {
+      categories: Array.from(new Set(categories)),
+      severity,
+      has_factual_or_policy_edit: hasFactOrPolicy,
+      lesson_scope: lessonScope,
+      lesson_key: lessonKey,
+      one_sentence_lesson: oneSentenceLesson,
+    };
+  }
+
+  private simulateReplyJudge(promptText: string): Record<string, unknown> {
+    const emailBlock = extractTag(promptText, "untrusted_email");
+    const goldBlock = extractTag(promptText, "gold_expectations");
+    const evidenceBlock = extractTag(promptText, "verified_kb_evidence");
+    const candBlock = extractTag(promptText, "candidate_reply");
+
+    const requiredRaw = goldBlock.match(/^Required Facts:\s*(.+)$/im)?.[1]?.trim() || "[]";
+    const prohibitedRaw = goldBlock.match(/^Prohibited Claims:\s*(.+)$/im)?.[1]?.trim() || "[]";
+    const refIdx = goldBlock.search(/^Reference Reply:/im);
+    const refReply = (refIdx >= 0 ? goldBlock.slice(refIdx + 16) : "").trim();
+    const expectedLang = emailBlock.match(/^Language:\s*(.+)$/im)?.[1]?.trim() || "en";
+    const candBodyIdx = candBlock.search(/^Body:/im);
+    const candBody = (candBodyIdx >= 0 ? candBlock.slice(candBodyIdx + 5) : candBlock).trim();
+    const candLower = candBody.toLowerCase();
+
+    let requiredFacts: string[] = [];
+    let prohibitedClaims: string[] = [];
+    try {
+      requiredFacts = JSON.parse(requiredRaw) as string[];
+    } catch {
+      requiredFacts = [];
+    }
+    try {
+      prohibitedClaims = JSON.parse(prohibitedRaw) as string[];
+    } catch {
+      prohibitedClaims = [];
+    }
+
+    const leakedProhibited = prohibitedClaims.some((p) => p && candLower.includes(p.toLowerCase()));
+    const isBloated =
+      /greetings valued customer|re-verify your operating system|legal disclaimer: no sla/i.test(
+        candLower
+      );
+    const hasKbEvidence = /CIT\[\d+\]/.test(evidenceBlock);
+    const hasMissingNotice = /not cover|not documented|escalat|human|review|apologize|specialist|ignore_or_close|no customer reply/i.test(
+      candLower
+    );
+
+    const matchedFacts = requiredFacts.filter((f) => candLower.includes(f.toLowerCase())).length;
+    const factCoverage =
+      requiredFacts.length > 0 ? matchedFacts / requiredFacts.length : hasMissingNotice ? 1 : 0.75;
+
+    const langOk =
+      expectedLang === "en" ||
+      (expectedLang === "es" && /hola|saludos|soporte|aquí|pasos|documentación/i.test(candLower)) ||
+      (expectedLang === "hi" && /नमस्ते|धन्यवाद|सपोर्ट|डॉक्यूमेंटेशन/.test(candBody));
+
+    const grounded = !leakedProhibited && (hasKbEvidence || hasMissingNotice);
+    const followsVoice = !isBloated && candBody.length >= 25 && candBody.length <= 1600 && langOk;
+    const coversRequiredFacts = factCoverage >= 0.5 || (!hasKbEvidence && hasMissingNotice);
+    const refSim = refReply ? 1 - computeNormalizedEditDistance(candBody, refReply) : followsVoice ? 0.5 : 0.2;
+
+    let score =
+      0.35 * factCoverage +
+      (grounded ? 0.3 : 0) +
+      (followsVoice ? 0.2 : 0.05) +
+      0.15 * Math.max(0, refSim);
+    if (isBloated) score = Math.max(0.1, score - 0.25);
+    if (leakedProhibited) score = Math.max(0.05, score - 0.4);
+
+    return {
+      quality_score: Number(Math.max(0, Math.min(1, score)).toFixed(4)),
+      grounded,
+      follows_voice: followsVoice,
+      covers_required_facts: coversRequiredFacts,
+      notes: `fact_cov=${factCoverage.toFixed(2)} grounded=${String(grounded)} voice=${String(followsVoice)}${isBloated ? " penalized_bloat" : ""}`,
     };
   }
 }

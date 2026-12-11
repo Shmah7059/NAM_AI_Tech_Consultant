@@ -2,8 +2,10 @@ import { PromptRegistry } from "../plumbing/promptRegistry.js";
 import type { LlmClient } from "../llm/claudeClient.js";
 import {
   InboxDraftOutputSchema,
+  type FewShotExample,
   type InboxClassification,
   type InboxDraftOutput,
+  type LessonRecord,
   type NormalizedEmail,
   type RetrievedEvidence,
 } from "../schemas/inbox.js";
@@ -77,6 +79,37 @@ export function formatEvidenceForPrompt(evidence: RetrievedEvidence): string {
   return lines.join("\n");
 }
 
+export function formatLessonsForPrompt(lessons: LessonRecord[], tokenCap = 320): string {
+  if (lessons.length === 0) return "(No active learned lessons for this intent yet.)";
+  const lines: string[] = [];
+  let usedTokens = 0;
+  for (const lesson of lessons) {
+    const line = `- [${lesson.scope}:${lesson.intent} | evidence=${String(lesson.evidence_count)}] ${lesson.lesson_text}`;
+    const est = Math.max(8, Math.ceil(line.length / 4));
+    if (usedTokens + est > tokenCap) break;
+    lines.push(line);
+    usedTokens += est;
+  }
+  return lines.length > 0 ? lines.join("\n") : "(No active learned lessons within token budget.)";
+}
+
+export function formatFewShotExamplesForPrompt(
+  examples: FewShotExample[],
+  tokenCap = 420
+): string {
+  if (examples.length === 0) return "(No stored human examples for this intent yet.)";
+  const blocks: string[] = [];
+  let usedTokens = 0;
+  for (const ex of examples) {
+    const block = `Example Customer: ${ex.customer_subject} — ${ex.customer_snippet.slice(0, 140)}\nHuman Reply: ${ex.human_reply.slice(0, 420)}`;
+    const est = Math.max(12, Math.ceil(block.length / 4));
+    if (usedTokens + est > tokenCap) break;
+    blocks.push(block);
+    usedTokens += est;
+  }
+  return blocks.length > 0 ? blocks.join("\n---\n") : "(No stored human examples within token budget.)";
+}
+
 export async function draftReply(options: {
   email: NormalizedEmail;
   classification: InboxClassification;
@@ -85,17 +118,32 @@ export async function draftReply(options: {
   promptRegistry: PromptRegistry;
   model: string;
   runId: string;
+  activeLessons?: LessonRecord[];
+  fewShotExamples?: FewShotExample[];
+  lessonTokenCap?: number;
+  fewShotTokenCap?: number;
 }): Promise<{
   draft: InboxDraftOutput;
+  promptVersion: string;
   costInr: number;
   latencyMs: number;
 }> {
   const voiceGuide = options.promptRegistry.loadPrompt("voice_guide");
   const draftPrompt = options.promptRegistry.loadPrompt("inbox_draft");
   const evidenceText = formatEvidenceForPrompt(options.evidence);
+  const activeLessonsText = formatLessonsForPrompt(
+    options.activeLessons ?? [],
+    options.lessonTokenCap ?? 320
+  );
+  const fewShotExamplesText = formatFewShotExamplesForPrompt(
+    options.fewShotExamples ?? [],
+    options.fewShotTokenCap ?? 420
+  );
 
   const rendered = draftPrompt.render({
     voice_guide: voiceGuide.template,
+    active_lessons_text: activeLessonsText,
+    few_shot_examples_text: fewShotExamplesText,
     classification_json: JSON.stringify(options.classification),
     from_name: options.email.from_name,
     from_email: options.email.from_email,
@@ -108,11 +156,12 @@ export async function draftReply(options: {
     kb_evidence_text: evidenceText,
   });
 
+  const promptVersion = `${draftPrompt.name}@${draftPrompt.version}+${voiceGuide.name}@${voiceGuide.version}`;
   const resp = await options.llm.completeStructured({
     task: "task2_draft",
     runId: options.runId,
     model: options.model,
-    promptVersion: `${draftPrompt.name}@${draftPrompt.version}+${voiceGuide.name}@${voiceGuide.version}`,
+    promptVersion,
     promptText: rendered,
     toolName: "submit_inbox_draft",
     toolDescription: "Draft a grounded customer email reply strictly backed by verified KB evidence.",
@@ -123,6 +172,7 @@ export async function draftReply(options: {
 
   return {
     draft: resp.output,
+    promptVersion,
     costInr: resp.costInr,
     latencyMs: resp.latencyMs,
   };
