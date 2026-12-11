@@ -11,6 +11,7 @@ COPY contracts /app/contracts
 
 COPY task3-scope-of-work/pyproject.toml /app/task3-scope-of-work/pyproject.toml
 COPY task3-scope-of-work/README.md /app/task3-scope-of-work/README.md
+COPY task3-scope-of-work/transcripts /app/task3-scope-of-work/transcripts
 COPY task3-scope-of-work/app /app/task3-scope-of-work/app
 
 WORKDIR /app/task3-scope-of-work

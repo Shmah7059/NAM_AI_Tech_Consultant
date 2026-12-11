@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}Task 3 — Meeting-to-Scope Workspace{% endblock %}
+{% block content %}
+  {% if error_message %}
+    <div class="banner banner-error">{{ error_message }}</div>
+  {% endif %}
+
+  <div class="card" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center;">
+    <div>
+      <strong>Service Readiness</strong> &bull;
+      Task 1 Knowledge Brain HTTP:
+      {% if task1_ok %}
+        <span class="badge badge-approved">CONNECTED</span>
+      {% else %}
+        <span class="badge badge-danger">OFFLINE (Graceful unknown fallback)</span>
+      {% endif %}
+      &bull; LLM Mode:
+      <span class="badge badge-in_review">{{ "FIXTURE MODE" if use_fixture_llm else "ANTHROPIC LIVE" }}</span>
+      &bull; Spend Cap: <strong>INR {{ "%.0f"|format(max_spend_inr) }}</strong>
+    </div>
+    <div>
+      <a class="btn" href="/api/runs" target="_blank">JSON Runs Feed</a>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <section class="card">
+      <h2 style="margin-top:0;">1. Upload or Paste Meeting Transcript (.txt, .vtt, .srt)</h2>
+      <form action="/ui/runs" method="post" enctype="multipart/form-data">
+        <div style="margin-bottom:12px;">
+          <label for="project_name">Project / Client Name</label>
+          <input id="project_name" name="project_name" type="text" placeholder="e.g. Apex Trade Guild — Phase 1 Discovery" />
+        </div>
+        <div style="margin-bottom:12px;">
+          <label for="provenance">Transcript Provenance (Real vs Synthetic Kept Strictly Separate)</label>
+          <select id="provenance" name="provenance">
+            <option value="real_recording" selected>Real Client Recording (Roleplay / Production)</option>
+            <option value="synthetic">Synthetic Test Fixture</option>
+          </select>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label for="transcript_file">Transcript File (.txt, .vtt, .srt)</label>
+          <input id="transcript_file" name="transcript_file" type="file" accept=".txt,.vtt,.srt" />
+        </div>
+        <div style="margin-bottom:12px;">
+          <label for="pasted_transcript">Or Paste Speaker-Labelled Transcript</label>
+          <textarea id="pasted_transcript" name="pasted_transcript" rows="7" placeholder="[00:00:10] Client: We need SSL HTTPS enforcement and a CSV member import without sending welcome emails..."></textarea>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label for="simulate_interrupt_after">Optional Checkpoint Test (Simulate Crash After Stage)</label>
+          <select id="simulate_interrupt_after" name="simulate_interrupt_after">
+            <option value="">Run Full 7-Stage Pipeline</option>
+            <option value="intake">Interrupt After Intake</option>
+            <option value="extractor">Interrupt After Extractor</option>
+            <option value="solution_checker">Interrupt After Task 1 Check</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" type="submit">Generate Scope, Estimate &amp; Proposal</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Synthetic Test Suite (Isolated Benchmark Corpus)</h2>
+      <p style="font-size:13px; color:#5a657a; margin-top:0;">
+        Clearly labelled synthetic fixtures used for pipeline testing (short, noisy WebVTT, conflicting SubRip, prompt injection, and 10,000+ word recall checks). Never mixed into real recording evals.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Fixture</th>
+            <th>Scenario</th>
+            <th>Words</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for fx in synthetic_fixtures %}
+            <tr>
+              <td><strong>{{ fx.id }}</strong><br /><span class="badge badge-synthetic">synthetic</span></td>
+              <td>{{ fx.scenario }}</td>
+              <td>{{ fx.word_count }}</td>
+              <td>
+                <form action="/ui/runs/synthetic/{{ fx.id }}" method="post">
+                  <button class="btn" type="submit">Run</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2 style="margin-top:0;">Real Client Scoping Runs ({{ real_runs|length }})</h2>
+    {% if real_runs %}
+      <table>
+        <thead>
+          <tr>
+            <th>Run ID</th>
+            <th>Project</th>
+            <th>Format</th>
+            <th>Pipeline Stage</th>
+            <th>Approval Gate</th>
+            <th>Likely Hours / Price</th>
+            <th>Cost (INR)</th>
+            <th>Open</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in real_runs %}
+            <tr>
+              <td><code>{{ r.run_id }}</code></td>
+              <td>{{ r.project_name }}<br /><span class="badge badge-real">real_recording</span></td>
+              <td>{{ r.transcript_format }}</td>
+              <td>{{ r.lifecycle_status }} ({{ r.current_stage }})</td>
+              <td><span class="badge badge-{{ r.approval_status }}">{{ r.approval_status }}</span></td>
+              <td>
+                {% if r.estimate %}
+                  {{ r.estimate.totals.total_hours_likely }}h &bull; ${{ "%.2f"|format(r.estimate.totals.total_price_likely_usd) }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>INR {{ "%.4f"|format(r.cost_inr) }}</td>
+              <td><a class="btn" href="/runs/{{ r.run_id }}">Review</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p style="color:#5a657a;">No real recordings submitted yet. Upload a role-play transcript using the form above.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0;">Synthetic Benchmark Runs ({{ synthetic_runs|length }})</h2>
+    {% if synthetic_runs %}
+      <table>
+        <thead>
+          <tr>
+            <th>Run ID</th>
+            <th>Project</th>
+            <th>Words</th>
+            <th>Pipeline Status</th>
+            <th>Approval Gate</th>
+            <th>Likely Total</th>
+            <th>Cost (INR)</th>
+            <th>Open</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in synthetic_runs %}
+            <tr>
+              <td><code>{{ r.run_id }}</code></td>
+              <td>{{ r.project_name }}<br /><span class="badge badge-synthetic">synthetic</span></td>
+              <td>{{ r.intake.total_words if r.intake else "—" }}</td>
+              <td>{{ r.lifecycle_status }} ({{ r.current_stage }})</td>
+              <td><span class="badge badge-{{ r.approval_status }}">{{ r.approval_status }}</span></td>
+              <td>
+                {% if r.estimate %}
+                  {{ r.estimate.totals.total_hours_likely }}h &bull; ${{ "%.2f"|format(r.estimate.totals.total_price_likely_usd) }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>INR {{ "%.4f"|format(r.cost_inr) }}</td>
+              <td><a class="btn" href="/runs/{{ r.run_id }}">Review</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p style="color:#5a657a;">No synthetic benchmark runs stored yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}

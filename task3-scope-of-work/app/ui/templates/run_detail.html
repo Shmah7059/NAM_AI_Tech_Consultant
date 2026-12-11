@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ run.project_name }} — Scope Review{% endblock %}
+{% block content %}
+  <div style="margin-bottom:12px;">
+    <a class="btn" href="/">&larr; All Scoping Runs</a>
+  </div>
+  <div id="workflow-body">
+    {% include "partials/workflow_body.html" %}
+  </div>
+{% endblock %}

@@ -203,3 +203,6 @@
 
 - [2026-12-11 10:06 +05:30] ✔ WORK DONE: Prompt 8 Step 4 - implemented 7 async agents (`intake`, `extractor`, `interrogator`, `solution_checker`, `estimator`, `proposal_writer`, `reviewer`) and resumable `ScopeOrchestrator`; `ruff check` & `mypy --strict` passed (`0` errors across `25` files).
 - [2026-12-11 10:06 +05:30] ▶ WORK DOING: Prompt 8 Step 5 - Build Task 3 REST API (`app/api/routes.py`), Jinja2 + HTMX workflow screens (`app/ui/`), server-side `draft -> in_review -> approved` export gate, and wire `app/main.py`.
+
+- [2026-12-11 10:12 +05:30] ✔ WORK DONE: Prompt 8 Step 5 - implemented `app/scope/service.py`, `app/api/routes.py`, `app/ui/router.py`, Jinja2+HTMX templates (`base.html`, `index.html`, `run_detail.html`, `partials/workflow_body.html`), updated `main.py` & `Dockerfile`; verified `mypy --strict app` (`28` files clean) and existing `7/7` pytest tests pass.
+- [2026-12-11 10:12 +05:30] ▶ WORK DOING: Prompt 8 Step 6 - Write comprehensive Task 3 unit/integration tests, run all 6 synthetic transcripts against live local Task 1 HTTP server, execute workspace lint/test/eval/up-local checks, and save results under `evals/task3/results/`.

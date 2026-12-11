@@ -1,0 +1,328 @@
+<div id="workflow-body">
+  {% if banner_message %}
+    <div class="banner banner-{{ banner_kind }}">{{ banner_message }}</div>
+  {% endif %}
+
+  {% if run.solutions and not run.solutions.task1_available %}
+    <div class="banner banner-error">
+      <strong>Task 1 Knowledge Brain Unavailable:</strong>
+      {{ run.solutions.degraded_notice or "Could not query Task 1 over HTTP; unverified items marked unknown rather than guessing native settings." }}
+    </div>
+  {% endif %}
+
+  {% if run.intake and run.intake.injection_alerts %}
+    <div class="banner banner-info">
+      <strong>Prompt-Injection Defense Triggered (Treated Strictly as Untrusted Data):</strong>
+      <ul style="margin:6px 0 0 18px;">
+        {% for alert in run.intake.injection_alerts %}
+          <li>{{ alert }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <!-- Header & Human Approval Gate -->
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:14px; align-items:flex-start;">
+      <div>
+        <h1 style="margin:0 0 6px; font-size:22px;">{{ run.project_name }}</h1>
+        <div style="font-size:13px; color:#5a657a;">
+          Run <code>{{ run.run_id }}</code> &bull;
+          File <code>{{ run.source_filename }}</code> ({{ run.transcript_format }}) &bull;
+          <span class="badge badge-{{ 'synthetic' if run.provenance == 'synthetic' else 'real' }}">{{ run.provenance }}</span> &bull;
+          {% if run.intake %}{{ run.intake.total_words }} words / {{ run.intake.chunks|length }} chunks{% endif %} &bull;
+          LLM Cost: <strong>INR {{ "%.4f"|format(run.cost_inr) }}</strong> &bull;
+          Latency: {{ "%.0f"|format(run.latency_ms) }} ms
+        </div>
+      </div>
+
+      <div style="text-align:right;">
+        <div style="margin-bottom:8px;">
+          Gate Status:
+          <span class="badge badge-{{ run.approval_status }}">{{ run.approval_status|upper }}</span>
+          {% if run.approved_by %}
+            <span style="font-size:12px; color:#166534;">by {{ run.approved_by }} at {{ run.approved_at }}</span>
+          {% endif %}
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+          {% if run.lifecycle_status in ['interrupted', 'failed', 'pending'] %}
+            <form hx-post="/ui/runs/{{ run.run_id }}/resume" hx-target="#workflow-body" hx-swap="outerHTML" action="/ui/runs/{{ run.run_id }}/resume" method="post">
+              <button class="btn btn-primary" type="submit">Resume From {{ run.current_stage }}</button>
+            </form>
+          {% endif %}
+
+          {% if run.approval_status == 'draft' and run.proposal %}
+            <form hx-post="/ui/runs/{{ run.run_id }}/status" hx-target="#workflow-body" hx-swap="outerHTML" action="/ui/runs/{{ run.run_id }}/status" method="post">
+              <input type="hidden" name="target_status" value="in_review" />
+              <input type="hidden" name="actor" value="consultant" />
+              <button class="btn btn-primary" type="submit">Submit for Review (in_review)</button>
+            </form>
+          {% elif run.approval_status == 'in_review' %}
+            <form hx-post="/ui/runs/{{ run.run_id }}/status" hx-target="#workflow-body" hx-swap="outerHTML" action="/ui/runs/{{ run.run_id }}/status" method="post">
+              <input type="hidden" name="target_status" value="approved" />
+              <input type="hidden" name="actor" value="senior-reviewer" />
+              <button class="btn btn-success" type="submit">Approve Scope &amp; Proposal</button>
+            </form>
+            <form hx-post="/ui/runs/{{ run.run_id }}/status" hx-target="#workflow-body" hx-swap="outerHTML" action="/ui/runs/{{ run.run_id }}/status" method="post">
+              <input type="hidden" name="target_status" value="draft" />
+              <input type="hidden" name="actor" value="reviewer" />
+              <button class="btn" type="submit">Return to Draft</button>
+            </form>
+          {% endif %}
+
+          {% if run.approval_status == 'approved' %}
+            <a class="btn btn-success" href="/runs/{{ run.run_id }}/export">Export Approved Markdown</a>
+          {% else %}
+            <span class="btn btn-disabled" title="Server blocks export until status reaches approved">Export Locked (Needs Approval)</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="stepper" style="margin-top:14px;">
+      {% for key, label in stages_meta %}
+        {% if key in run.completed_stages %}
+          <span class="step-chip step-done">&check; {{ label }}</span>
+        {% elif run.current_stage == key %}
+          <span class="step-chip step-current">&rarr; {{ label }}</span>
+        {% else %}
+          <span class="step-chip">{{ label }}</span>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Step 2: Clarification Questions -->
+  {% if run.interrogator %}
+    <section class="card">
+      <h2 style="margin-top:0;">Clarification Questions to Ask ({{ run.interrogator.questions|length }})</h2>
+      {% if run.interrogator.questions %}
+        <form hx-post="/ui/runs/{{ run.run_id }}/questions" hx-target="#workflow-body" hx-swap="outerHTML" action="/ui/runs/{{ run.run_id }}/questions" method="post">
+          <input type="hidden" name="actor" value="consultant" />
+          <table>
+            <thead>
+              <tr>
+                <th>Rank / Priority</th>
+                <th>Req ID</th>
+                <th>Question &amp; Why It Matters</th>
+                <th>Assumption if Unanswered</th>
+                <th>Client Answer</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for q in run.interrogator.questions %}
+                <tr>
+                  <td>
+                    <strong>#{{ q.rank }}</strong> {{ q.question_id }}<br />
+                    <span class="badge {{ 'badge-danger' if q.priority == 'blocking' else 'badge-in_review' }}">{{ q.priority }}</span>
+                  </td>
+                  <td><code>{{ q.requirement_id }}</code></td>
+                  <td>
+                    <strong>{{ q.question }}</strong><br />
+                    <span style="font-size:12px; color:#5a657a;">{{ q.why_it_matters }}</span>
+                  </td>
+                  <td style="font-size:12px;">{{ q.assumption_if_unanswered }}</td>
+                  <td>
+                    <input type="text" name="answer_{{ q.question_id }}" value="{{ q.client_answer or '' }}" placeholder="Enter client reply..." />
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <div style="margin-top:12px;">
+            <button class="btn btn-primary" type="submit">Save Client Answers</button>
+          </div>
+        </form>
+      {% else %}
+        <p style="color:#5a657a;">No vague or conflicting items required clarification questions.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <!-- Step 3: Scope Review with Hover + Expandable Evidence -->
+  {% if run.extractor %}
+    <section class="card">
+      <h2 style="margin-top:0;">Scope Review &amp; Task 1 Knowledge Brain Verification ({{ run.extractor.requirements|length }})</h2>
+      <p style="font-size:13px; color:#5a657a; margin-top:0;">
+        Hover over or open <strong>Evidence Quote</strong> on any row to verify exact speaker words, timestamp, and Task 1 KB citations.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Requirement</th>
+            <th>Delivery Mode &amp; Citations</th>
+            <th>Transcript Evidence (Hover / Expand)</th>
+            <th>Vagueness</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for req in run.extractor.requirements %}
+            {% set sol = sol_map.get(req.req_id) %}
+            <tr>
+              <td><code>{{ req.req_id }}</code><br /><span style="font-size:11px; color:#5a657a;">{{ req.requirement_type }}</span></td>
+              <td>
+                <strong>{{ req.title }}</strong><br />
+                <span style="font-size:12px; color:#5a657a;">{{ req.client_words }}</span>
+              </td>
+              <td>
+                {% if sol %}
+                  <span class="badge {{ 'badge-native' if sol.delivery_mode == 'native_setting' else ('badge-danger' if sol.delivery_mode == 'unknown' else 'badge-in_review') }}">
+                    {{ sol.delivery_mode }}
+                  </span>
+                  {% if sol.citations %}
+                    <ul style="margin:6px 0 0 16px; padding:0; font-size:12px;">
+                      {% for cite in sol.citations %}
+                        <li>
+                          <strong>Article {{ cite.article_id }}:</strong>
+                          <a href="{{ cite.url }}" target="_blank">{{ cite.title }}</a>
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  {% endif %}
+                  <div style="font-size:12px; color:#5a657a; margin-top:4px;">{{ sol.notes }}</div>
+                {% else %}
+                  <em>Pending check</em>
+                {% endif %}
+              </td>
+              <td>
+                <div class="evidence-wrap" tabindex="0">
+                  <span class="evidence-pill" title="{{ req.speaker }} {% if req.timestamp %}[{{ req.timestamp }}]{% endif %}: {{ req.evidence_quote }}">
+                    Hover Quote ({{ req.speaker }}{% if req.timestamp %} @ {{ req.timestamp }}{% endif %})
+                  </span>
+                  <div class="evidence-popover">
+                    <strong>{{ req.speaker }}</strong> {% if req.timestamp %}[{{ req.timestamp }}]{% endif %}<br />
+                    "{{ req.evidence_quote }}"
+                  </div>
+                </div>
+                <details style="margin-top:6px; font-size:12px;">
+                  <summary style="cursor:pointer; color:#1d4ed8;">Inspect full quote &amp; chunks</summary>
+                  <blockquote style="margin:6px 0 0; padding-left:8px; border-left:3px solid #cbd5e1;">
+                    "{{ req.evidence_quote }}" &mdash; <strong>{{ req.speaker }}</strong>
+                    {% if req.timestamp %}(<code>{{ req.timestamp }}</code>){% endif %}
+                    &bull; chunks: <code>{{ req.chunk_ids|join(', ') }}</code>
+                  </blockquote>
+                </details>
+              </td>
+              <td>
+                {{ "%.2f"|format(req.vagueness) }}
+                {% if req.vague_reason %}<div style="font-size:11px; color:#92400e;">{{ req.vague_reason }}</div>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      {% if run.extractor.contradictions %}
+        <div style="margin-top:14px; padding:12px; background:#fef3c7; border-radius:8px;">
+          <strong>Detected Contradictions ({{ run.extractor.contradictions|length }}):</strong>
+          <ul style="margin:6px 0 0 18px; font-size:13px;">
+            {% for con in run.extractor.contradictions %}
+              <li>
+                <strong>{{ con.topic }}</strong>:
+                "{{ con.quote_a }}" ({{ con.speaker_a }}) <em>vs.</em>
+                "{{ con.quote_b }}" ({{ con.speaker_b }}) &rarr; {{ con.resolution_needed }}
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <!-- Step 4: Editable Estimate Table -->
+  {% if run.estimate %}
+    <section class="card">
+      <h2 style="margin-top:0;">Editable Effort &amp; Cost Estimate</h2>
+      <form hx-post="/ui/runs/{{ run.run_id }}/estimate" hx-target="#workflow-body" hx-swap="outerHTML" action="/ui/runs/{{ run.run_id }}/estimate" method="post">
+        <input type="hidden" name="actor" value="consultant" />
+        <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:14px;">
+          <div style="width:180px;">
+            <label for="hourly_rate_usd">Hourly Rate (USD)</label>
+            <input id="hourly_rate_usd" name="hourly_rate_usd" type="number" step="0.5" min="1" value="{{ run.estimate.totals.hourly_rate_usd }}" />
+          </div>
+          <div style="width:180px;">
+            <label for="risk_buffer_pct">Risk Buffer (0.00 - 0.50)</label>
+            <input id="risk_buffer_pct" name="risk_buffer_pct" type="number" step="0.01" min="0" max="0.5" value="{{ run.estimate.totals.risk_buffer_pct }}" />
+          </div>
+          <div style="flex:1; align-self:flex-end; font-size:13px; background:#f8fafc; padding:10px 12px; border-radius:6px; border:1px solid var(--border);">
+            <strong>Inspectable Formula:</strong> {{ run.estimate.totals.formula_summary }}
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Include</th>
+              <th>Item</th>
+              <th>Delivery Mode</th>
+              <th>Hours Low</th>
+              <th>Hours Likely</th>
+              <th>Hours High</th>
+              <th>AI Multiplier</th>
+              <th>Price Likely (USD)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in run.estimate.items %}
+              <tr>
+                <td><input type="checkbox" name="included_{{ item.req_id }}" {% if item.included %}checked{% endif %} /></td>
+                <td><code>{{ item.req_id }}</code> {{ item.title }}</td>
+                <td>{{ item.delivery_mode }}</td>
+                <td style="width:95px;"><input type="number" step="0.25" min="0" name="low_{{ item.req_id }}" value="{{ item.hours_low }}" /></td>
+                <td style="width:95px;"><input type="number" step="0.25" min="0" name="likely_{{ item.req_id }}" value="{{ item.hours_likely }}" /></td>
+                <td style="width:95px;"><input type="number" step="0.25" min="0" name="high_{{ item.req_id }}" value="{{ item.hours_high }}" /></td>
+                <td>{{ "%.2fx"|format(run.estimate.totals.ai_assisted_factor) if item.ai_assisted_applied else "1.00x" }}</td>
+                <td><strong>${{ "%.2f"|format(item.price_likely_usd) }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div style="margin-top:12px;">
+          <button class="btn btn-primary" type="submit">Save Estimate Changes &amp; Recalculate Proposal</button>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+
+  <!-- Step 5: Reviewer Gate & Proposal Preview -->
+  {% if run.review %}
+    <section class="card">
+      <h2 style="margin-top:0;">Reviewer Quality &amp; Safety Audit (Revision Loops Used: {{ run.revision_count }}/2)</h2>
+      <p style="margin-top:0;">
+        <strong>Status:</strong> {{ run.review.summary }} &bull;
+        Math Verified: <strong>{{ run.review.math_verified }}</strong> &bull;
+        Injection Clean: <strong>{{ run.review.injection_clean }}</strong> &bull;
+        Needs Human Review: <strong>{{ run.review.needs_human_review }}</strong>
+      </p>
+      {% if run.review.issues %}
+        <ul style="font-size:13px;">
+          {% for iss in run.review.issues %}
+            <li><span class="badge {{ 'badge-danger' if iss.severity == 'blocking' else 'badge-draft' }}">{{ iss.code }}</span> {{ iss.message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if run.proposal %}
+    <section class="card">
+      <h2 style="margin-top:0;">Client-Ready Proposal Preview (Revision v{{ run.proposal.revision_number }})</h2>
+      <pre class="proposal-md">{{ run.proposal.proposal_markdown }}</pre>
+    </section>
+  {% endif %}
+
+  {% if events %}
+    <section class="card">
+      <h2 style="margin-top:0;">Audit Trail ({{ events|length }})</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+        <tbody>
+          {% for ev in events %}
+            <tr><td>{{ ev.created_at }}</td><td>{{ ev.actor }}</td><td><code>{{ ev.action }}</code></td><td>{{ ev.details }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+</div>
