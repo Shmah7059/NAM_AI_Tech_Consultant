@@ -36,6 +36,19 @@ class Settings(BaseSettings):
 
     task1_base_url: str = "http://localhost:8001"
     task1_api_key: str = "dev-task1-api-key"
+    task1_timeout_s: float = Field(default=15.0, gt=0.0)
+    task1_max_attempts: int = Field(default=3, ge=1, le=5)
+
+    use_fixture_llm: bool = False
+    anthropic_timeout_s: float = Field(default=45.0, gt=0.0)
+    anthropic_max_attempts: int = Field(default=3, ge=1, le=5)
+
+    default_hourly_rate_usd: float = Field(default=150.0, gt=0.0)
+    ai_assisted_factor: float = Field(default=0.65, gt=0.1, le=1.0)
+    default_risk_buffer_pct: float = Field(default=0.15, ge=0.0, le=0.5)
+    chunk_target_words: int = Field(default=900, ge=100, le=5000)
+    chunk_overlap_turns: int = Field(default=2, ge=0, le=10)
+    max_revision_loops: int = Field(default=2, ge=0, le=3)
 
     usd_inr: float = Field(default=85.0, gt=0.0)
     max_spend_inr: float = Field(default=500.0, gt=0.0)
@@ -67,12 +80,17 @@ class Settings(BaseSettings):
     def llm_log_db_path(self) -> Path:
         return self.data_dir / "llm_calls.sqlite"
 
+    @property
+    def scope_db_path(self) -> Path:
+        return self.data_dir / "task3_scope.sqlite"
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return cached startup-validated settings."""
     env_file = os.environ.get("ENV_FILE")
     if env_file:
+
         class _EnvSettings(Settings):
             model_config = SettingsConfigDict(
                 env_file=env_file,
