@@ -15,7 +15,12 @@ from app.agents.interrogator import run_interrogator
 from app.agents.proposal_writer import run_proposal_writer
 from app.agents.reviewer import run_reviewer
 from app.agents.solution_checker import run_solution_checker
-from app.scope.schemas import ExtractorOutput, MergedRequirement, ScopeRunRecord
+from app.scope.schemas import (
+    ChangeOrderLine,
+    ExtractorOutput,
+    MergedRequirement,
+    ScopeRunRecord,
+)
 
 if TYPE_CHECKING:
     from app.scope.service import ScopeService
@@ -172,6 +177,34 @@ async def revise(
     est, c2 = await run_estimator(
         run_id=record.run_id, extractor=subset, solutions=sols, llm_client=svc.llm_client, **rates
     )
+    extras = [req for req in reqs.values() if not req.in_scope and req.req_id in affected]
+    change_order_lines: list[ChangeOrderLine] = []
+    c_extra = 0.0
+    if extras:
+        priced_extras, c_extra = await run_estimator(
+            run_id=record.run_id,
+            extractor=ExtractorOutput(
+                requirements=[req.model_copy(update={"in_scope": True}) for req in extras]
+            ),
+            solutions=sols,
+            llm_client=svc.llm_client,
+            **rates,
+        )
+        req_by_id = {req.req_id: req for req in extras}
+        change_order_lines = [
+            ChangeOrderLine(
+                req_id=line.req_id,
+                title=line.title,
+                evidence_quote=req_by_id[line.req_id].evidence_quote,
+                hours_low=line.adjusted_hours_low,
+                hours_likely=line.adjusted_hours_likely,
+                hours_high=line.adjusted_hours_high,
+                price_low_usd=line.price_low_usd,
+                price_likely_usd=line.price_likely_usd,
+                price_high_usd=line.price_high_usd,
+            )
+            for line in priced_extras.items
+        ]
     sols.assessments.extend(
         a
         for a in base.solutions.assessments
@@ -206,9 +239,10 @@ async def revise(
         revision_count=0,
         max_revision_loops=svc.settings.max_revision_loops,
     )
-    record.cost_inr = round(c1 + c2 + c3 + c4 + c5, 6)
+    record.cost_inr = round(c1 + c2 + c_extra + c3 + c4 + c5, 6)
     record.extractor.change_parent = base.run_id
     record.extractor.change_decisions = {k: v.model_dump_json() for k, v in changes.items()}
+    record.extractor.change_order_items = change_order_lines
     await svc.store.save_run(record)
     await svc.store.append_event(
         run_id=record.run_id,

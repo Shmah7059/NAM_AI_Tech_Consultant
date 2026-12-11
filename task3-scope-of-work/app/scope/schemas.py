@@ -126,11 +126,26 @@ class MergedRequirement(BaseModel):
     in_scope: bool = True
 
 
+class ChangeOrderLine(BaseModel):
+    """Priced extra work kept outside the approved base estimate."""
+
+    req_id: str
+    title: str
+    evidence_quote: str
+    hours_low: float = Field(ge=0.0)
+    hours_likely: float = Field(ge=0.0)
+    hours_high: float = Field(ge=0.0)
+    price_low_usd: float = Field(ge=0.0)
+    price_likely_usd: float = Field(ge=0.0)
+    price_high_usd: float = Field(ge=0.0)
+
+
 class ExtractorOutput(BaseModel):
     """Stage 2 deduplicated output."""
 
     change_parent: str = ""
     change_decisions: dict[str, str] = Field(default_factory=dict)
+    change_order_items: list[ChangeOrderLine] = Field(default_factory=list)
 
     requirements: list[MergedRequirement] = Field(default_factory=list)
     contradictions: list[ContradictionFlag] = Field(default_factory=list)

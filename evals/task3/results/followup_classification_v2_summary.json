@@ -1,0 +1,38 @@
+{
+  "generated_at": "2026-12-11T05:37:47.524945+00:00",
+  "mode": "synthetic inputs with simulated FixtureScopeClient",
+  "cases": 30,
+  "unique_expected_counts": {
+    "unchanged": 5,
+    "modified": 5,
+    "new": 5,
+    "removed": 5,
+    "out of scope": 5,
+    "conflicting": 5
+  },
+  "passed": 30,
+  "accuracy": 1.0,
+  "cost_inr": 7.01114,
+  "elapsed_ms": 640.827,
+  "failures": [],
+  "worst_failure": null,
+  "preserved_initial_run": {
+    "cases": 30,
+    "passed": 25,
+    "accuracy": 0.8333,
+    "worst_failure": {
+      "id": "extra-1",
+      "expected": "out of scope",
+      "text": "Extra request outside scope: add a separate module 1",
+      "run_id": "synthetic-eval-extra-1",
+      "actual": "new",
+      "passed": false,
+      "elapsed_ms": 14.881,
+      "tokens_in": 759,
+      "tokens_out": 120,
+      "cost_inr": 0.23103
+    },
+    "result_path": "evals/task3/results/followup_classification_initial.jsonl"
+  },
+  "result_path": "evals\\task3\\results\\followup_classification_v2.jsonl"
+}

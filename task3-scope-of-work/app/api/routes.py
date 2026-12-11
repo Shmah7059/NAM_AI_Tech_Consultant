@@ -302,11 +302,11 @@ async def apply_changes(
 @api_router.get("/runs/{run_id}/changes/order")
 async def export_change_order(run_id: str, request: Request) -> Response:
     record = await _get_service(request).store.get_run(run_id)
-    if record is None or record.approval_status != "approved" or record.estimate is None:
+    if record is None or record.approval_status != "approved" or record.extractor is None:
         raise HTTPException(
             status_code=403, detail="Approve the revised scope before exporting extras"
         )
-    extras = [item for item in record.estimate.items if not item.in_scope]
+    extras = record.extractor.change_order_items
     body = [
         f"# Change Order — {record.project_name}",
         f"Approved version {record.proposal.revision_number if record.proposal else 1}",

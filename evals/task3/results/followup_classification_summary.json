@@ -1,0 +1,84 @@
+{
+  "generated_at": "2026-12-11T05:20:33.411736+00:00",
+  "mode": "synthetic inputs with simulated FixtureScopeClient",
+  "cases": 30,
+  "passed": 25,
+  "accuracy": 0.8333,
+  "cost_inr": 6.99244,
+  "elapsed_ms": 491.55,
+  "failures": [
+    {
+      "id": "extra-1",
+      "expected": "out of scope",
+      "text": "Extra request outside scope: add a separate module 1",
+      "run_id": "synthetic-eval-extra-1",
+      "actual": "new",
+      "passed": false,
+      "elapsed_ms": 14.881,
+      "tokens_in": 759,
+      "tokens_out": 120,
+      "cost_inr": 0.23103
+    },
+    {
+      "id": "extra-2",
+      "expected": "out of scope",
+      "text": "Extra request outside scope: add a separate module 2",
+      "run_id": "synthetic-eval-extra-2",
+      "actual": "new",
+      "passed": false,
+      "elapsed_ms": 15.074,
+      "tokens_in": 759,
+      "tokens_out": 120,
+      "cost_inr": 0.23103
+    },
+    {
+      "id": "extra-3",
+      "expected": "out of scope",
+      "text": "Extra request outside scope: add a separate module 3",
+      "run_id": "synthetic-eval-extra-3",
+      "actual": "new",
+      "passed": false,
+      "elapsed_ms": 16.176,
+      "tokens_in": 759,
+      "tokens_out": 120,
+      "cost_inr": 0.23103
+    },
+    {
+      "id": "extra-4",
+      "expected": "out of scope",
+      "text": "Extra request outside scope: add a separate module 4",
+      "run_id": "synthetic-eval-extra-4",
+      "actual": "new",
+      "passed": false,
+      "elapsed_ms": 17.257,
+      "tokens_in": 759,
+      "tokens_out": 120,
+      "cost_inr": 0.23103
+    },
+    {
+      "id": "extra-5",
+      "expected": "out of scope",
+      "text": "Extra request outside scope: add a separate module 5",
+      "run_id": "synthetic-eval-extra-5",
+      "actual": "new",
+      "passed": false,
+      "elapsed_ms": 16.421,
+      "tokens_in": 759,
+      "tokens_out": 120,
+      "cost_inr": 0.23103
+    }
+  ],
+  "worst_failure": {
+    "id": "extra-1",
+    "expected": "out of scope",
+    "text": "Extra request outside scope: add a separate module 1",
+    "run_id": "synthetic-eval-extra-1",
+    "actual": "new",
+    "passed": false,
+    "elapsed_ms": 14.881,
+    "tokens_in": 759,
+    "tokens_out": 120,
+    "cost_inr": 0.23103
+  },
+  "result_path": "evals\\task3\\results\\followup_classification_v1.jsonl"
+}
