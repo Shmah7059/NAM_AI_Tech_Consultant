@@ -1,15 +1,18 @@
-# AI work log
+# AI Work Log
 
-This summary only uses repository prompts and recorded local runs. The complete conversations are not stored here, so exact prompt/answer transcripts must be supplied before the final submission can claim a complete chat record.
+This short record is based on repository prompts, saved outputs, and `docs/WORKLOG.md`. It is not a transcript of the full conversations.
 
-## Useful recorded prompts
+## Prompts that produced useful evidence
 
-1. The Prompt 5 verification request specified fixture DB isolation, simulated Claude, independent commands, and explicit evidence for each milestone.
-2. The Prompt 8 request required synthetic provenance, a spend cap, resumable runs, and an approval gate.
-3. The Prompt 9 request specified explicit Meeting 2 change categories and prohibited treating omission as removal evidence.
-4. The Prompt 10 request required a fresh-checkout walkthrough, hidden rehearsal inputs, and saved first-run outputs.
-5. The workspace AGENTS instructions require untrusted-data handling and typed structured outputs at code boundaries.
+- Prompt 5 required isolated fixtures, simulated responses, and separate command results; this produced auditable local checks rather than unlabelled claims.
+- Prompt 8 required synthetic provenance, spend limits, resumable processing, and an approval gate; the saved six-transcript evaluation records those boundaries.
+- Prompt 9 specified explicit change classes and confirmation for uncertain matches; the resulting test covers six classifications and preserves the first failed fixture run.
+- Prompt 10 asked for a hidden first-run set and preservation of failures. The first failed rehearsal and subsequent configuration failure remain alongside the successful `run_03` results.
 
-## Rejected answer evidence
+## Corrections and rejected answers
 
-No genuine rejected AI answer is recorded in the available worklog or eval files. Supply the chat excerpt and the replacement decision to complete this section with a real example. No rejection is invented here.
+The available repo does not contain a genuine rejected AI answer with the user's correction and replacement. I have not invented one. To complete this section, provide the exact answer that was rejected, why it was rejected, and the replacement you accepted. The preserved Prompt 9 eval miss is a test-fixture parsing failure, not a user-rejected AI answer, so it is not presented as one.
+
+## Limits
+
+No live Claude comparison or personal problem statement is represented. The owner must supply the personal problem statement in their own words and a genuine rejected-answer example if the submission requires them. Synthetic conversations and fixture outputs must remain labelled as such.

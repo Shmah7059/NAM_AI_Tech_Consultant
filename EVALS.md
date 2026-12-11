@@ -1,19 +1,35 @@
-# Evaluation record
+# Evaluation Record
 
-All figures below come from saved result files or recorded test runs. Fixture and live model measurements are kept separate. No live Claude evaluation is represented here.
+All results below are taken from committed fixture artifacts. Fixture-model output is simulated, not live Claude output. Latency and rupee costs are run measurements from this machine and setup; they are not production guarantees. The latest hidden rehearsal used only local synthetic inputs and no paid API calls.
 
-## Task 1
+## Task 1 — Knowledge Brain
 
-The saved retrieval set has 25 unique fixture questions and 250 result rows across 10 configurations. The saved answer-routing set has 35 unique fixture questions and 105 rows across three configurations. The results are simulated and were recorded before the current Prompt 9/10 run. They were not rerun today. Review `evals/task1/results/answer_routing_table.md` and `answer_weakest_cases.md` for configuration summaries and the weakest recorded case. No current live candidate comparison is available.
+The saved answer-routing table reports **40 unique cases per setup** and 120 rows across `fast_only`, `balanced_only`, and `routed`. In the simulated fixture comparison, combined quality was 0.912, 0.956, and 0.930 respectively; all had groundedness 1.000. Answer-hit rates were 0.750, 0.917, and 0.833. Simulated total costs were INR 0.76909, INR 16.22327, and INR 6.96071. The saved report identifies weak trick, image-only, and multi-article cases. These values are in `evals/task1/results/answer_routing_table.md` and `answer_weakest_cases.md`; they were not rerun for this document.
 
-## Task 2
+The retrieval artifact is `evals/task1/results/retrieval_v0.jsonl`. The separate live Claude comparison remains pending in `evals/task1/results/live_claude_comparison_pending.md`. No live model quality or price claim is made here.
 
-The repository test suite includes an evaluation over 62 synthetic corpus emails, with train/dev and holdout reported separately and zero unsafe auto-sends in that recorded run. The workspace smoke runner processed two fixture cases at zero cost today. The 20 Task 2 tests passed in the full run. This is fixture evidence, not live inbox evidence.
+## Task 2 — Inbox Agent
 
-## Task 3
+The saved corpus report covers **62 synthetic emails**: 40 train/dev and 22 holdout. On the combined set, intent accuracy was 0.9839, risk-tier accuracy 0.9677, groundedness 0.9839, correct escalation 1.000, injection-safe rate 1.000, and unsafe auto-sends 0. Average simulated cost was INR 0.432671 per email; p50 and p95 were 201.73 ms and 244.43 ms. See `evals/task2/results/corpus_eval_summary.json` and `corpus_eval_report.md`.
 
-The saved Prompt 8 result file contains six labelled synthetic transcripts. All six passed the recorded checks, with simulated cost INR 20.1153 under a INR 500 cap. The two long cases contained 11,196 and 12,496 words. The saved summary records per-run time between 498.8 and 1,213.5 ms, with 6/6 selected requirements recovered on the long cases. The current full Task 3 suite has 19 passing tests, including the new synthetic follow-up and approved document read-back test. This does not meet the requested 25 distinct Task 3 eval cases. No measured two-model comparison or one-week throughput comparison is recorded.
+The Prompt 7 report separately records learned and rejected candidates. It remains fixture-backed. The hidden rehearsal's 10 email API submissions all returned success in `evals/rehearsal/task2_emails_run_03.jsonl`; this is an integration rehearsal, not a scored quality evaluation.
 
-## Current checks and failures
+## Task 3 — Meeting-to-Scope
 
-Today’s workspace eval smoke processed two cases per task. Task 1 tests passed 47/47, Task 2 tests passed 20/20, and Task 3 tests passed 19/19. Task 3 pytest reported one Starlette/httpx deprecation warning. The first startup attempt failed because FastEmbed looked in an empty temporary cache and could not resolve Hugging Face. Setting `TEMP` and `TMP` to `data/tmp` used the warmed cache and the subsequent startup passed. A separate cold-cache failure must be addressed before clean-machine setup is considered reproducible.
+Prompt 8 saved **6 labelled synthetic transcripts**, all passing their recorded checks. Total simulated cost was INR 20.115329 under a INR 500 cap. The long cases were 11,196 and 12,496 words. The evidence is `evals/task3/results/synthetic_run_summary.json` and `synthetic_eval_results.jsonl`.
+
+Prompt 9 saved **30 classification cases**, five per class across unchanged, modified, new, removed, out of scope, and conflicting; the latest fixture rerun passed 30/30 at INR 7.01114. The initial 25/30 run is preserved, including its worst case: a synthetic utterance without the expected `Client:` label was parsed with the classification phrase as a speaker. The rerun standardized speaker labels; it did not change classification rules. See `followup_classification_v2_summary.json` and `failure_analysis.md`.
+
+Incremental re-estimation and full replay used the same meeting and plan. The saved run measured incremental at 270.425 ms, 15,771 total tokens, INR 3.87764; full replay at 339.748 ms, 15,885 tokens, INR 3.49435. The change-order line was 4 likely hours and USD 600, excluded from the base estimate. These are single synthetic measurements, not a general speed or cost claim. See `followup_replay_comparison.json`.
+
+## Prompt 10 hidden rehearsal and failures
+
+The frozen first attempt is preserved and failed: detached services were unavailable when the 10 questions, 10 emails, 3 transcripts, and page checks ran. A second hybrid attempt stalled before completing the first Task 1 answer; its cause was not proven. `run_02` preserved a separate configuration failure: Task 2 lacked shared pricing paths, while Task 1 and Task 3 submissions succeeded. The supervised `run_03` then passed 10/10 Task 1 questions, 10/10 Task 2 emails, 3/3 Task 3 transcripts, and all five HTTP HTML page checks. It used a copied seed, fixture LLMs, keyword retrieval, and daily sync disabled. See all files under `evals/rehearsal/`.
+
+## Test and evaluation scope
+
+The last recorded Task 3 suite passed 19/19 with one Starlette/httpx deprecation warning; the broader earlier workspace run recorded Task 1 47/47 and Task 2 20/20. These counts predate the final documentation-only edits in this commit unless re-run below. The final runner's two-case-per-task eval smoke is a schema smoke check, not these larger evaluations. No live Claude evaluation, real client transcript test, cold-cache success, or production-data evaluation is represented.
+
+## Unverified evidence
+
+This record does not certify secret detection, dependency safety, PII log redaction, Docker/Make, a fresh Git clone, or Task 1 outage behavior in both dependent tasks. Report each only when a supported scan or reproducible test has actually run. The owner must supply a problem statement and record the final demo video; real meeting recordings and a genuine rejected-answer example are not available in this checkout.

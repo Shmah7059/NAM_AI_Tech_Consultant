@@ -1,16 +1,22 @@
-# Demo rehearsal script — target 9 minutes
+# Demo Walkthrough — 9-Minute Target
 
-This is a click plan. Record the actual rehearsal duration after running it. Keep the camera on the presenter for the first 20 seconds. The current file describes the intended run and is not evidence that a video was recorded.
+**Status:** script prepared; not a measured presenter rehearsal and no video exists. The successful local HTTP rehearsal returned 10/10 question, 10/10 email, and 3/3 transcript submissions and rendered five pages. Each page request took about 39–89 ms in that run. This is server response time, not the duration of this nine-minute presentation. Browser screenshot inspection was unavailable, so visually verify the pages before recording.
 
-| Time | Screen and action | Narration |
+| Target time | Action | Narration cue |
 |---|---|---|
-| 0:00–0:20 | Face on camera. State the problem in your own words. | Introduce the three services and synthetic-only demo data. |
-| 0:20–1:20 | Open Task 1 `/freshness`; show snapshot time and run history. | Explain that sync is guarded and can be inspected. |
-| 1:20–2:30 | Open Task 1 chat. Ask a fixture KB question, click its citation, then use an image result. | Show cited answer and screenshot retrieval. |
-| 2:30–3:20 | Ask an unknown question. Open expert queue, publish a reviewed answer, ask again. | Show escalation and the expert-verified response. |
-| 3:20–4:40 | Open Task 2 inbox. Edit a draft and submit the reviewed edit. Open learning/autonomy controls. | Explain that edits become reviewed lessons and sending is gated by the controls. |
-| 4:40–7:40 | Open Task 3. Submit synthetic Meeting 1, inspect quotes/estimate, send to review and approve. Add Meeting 2, review each suggested match, correct uncertain items, apply, inspect change order. | Walk through stable requirement IDs, evidence, estimate deltas, and human approval. |
-| 7:40–8:20 | Trigger a documented failure, such as Task 1 unavailable in an isolated test, and show the visible degraded notice. | Explain the observed fallback. Do not claim this is a live failure unless rehearsed. |
-| 8:20–9:00 | Return to the overview and state the remaining live-data limitations. | Close with what is fixture-backed and what awaits real recordings/live credentials. |
+| 0:00–0:20 | Introduce the project on camera. | State the customer problem in your own words. Explain that this demo uses synthetic fixtures. |
+| 0:20–1:20 | Task 1 `/freshness`: show the snapshot and sync history. | Explain what the last snapshot means and that daily sync is disabled in the demo. |
+| 1:20–2:30 | Task 1 `/chat`: ask a supported question, open a citation, then show an image result if available. | Describe how the answer connects to help-center material. Do not promise live-crawl freshness. |
+| 2:30–3:20 | Ask an unknown question, review the expert queue, and show a reviewed answer if the seeded flow supports it. | Explain the escalation and human review path. |
+| 3:20–4:40 | Task 2 inbox: open a synthetic email, inspect its draft/citation, and show learning and autonomy screens. | Point out the review controls and audit history. Do not send a real customer email. |
+| 4:40–7:30 | Task 3: open a labelled synthetic meeting, inspect requirements and estimate, approve it, then review Meeting 2 changes and the separate change order. | Explain evidence quotes, stable IDs, dependencies, and the approval gate. |
+| 7:30–8:20 | Describe the documented hybrid-retrieval stall or a tested outage fallback. | Say the hybrid attempt stalled and its cause is unproven. Only demonstrate a failure behavior after it has been rehearsed. |
+| 8:20–9:00 | Close on the three service roles and remaining evidence needs. | State that real recordings, live model comparison, and the final video remain outstanding. |
 
-Before recording, confirm the task screens are open at their service ports and the fixture seed has been built. The current Meeting 2 UI implementation still needs a browser rehearsal. Do not record this script as completed until a timed run and video exist.
+## Pre-record checklist
+
+1. Read the problem statement you will provide; do not use synthetic scenario text as personal evidence.
+2. Start from the documented Windows setup and confirm `/health` on ports 8001–8003.
+3. Inspect the actual screens in a browser. Local browser access was unavailable to this rehearsal, so this remains for the presenter.
+4. Keep fixture-only data and daily sync disabled. No paid Claude calls or live crawl are part of the recorded result.
+5. Record the actual end-to-end presenter duration and the video location after recording. The 9-minute schedule is a target, not a measured result.
