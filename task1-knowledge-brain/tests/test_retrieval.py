@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -127,7 +128,7 @@ async def test_fixture_indexing_search_filters_removed_exclusion_and_api_contrac
         assert bad.json()["error"]["code"] == "validation_error"
 
         # Removed articles (status != active) must NEVER be returned by dense, keyword, or hybrid!
-        with sqlite3.connect(kb_db_path) as conn:
+        with closing(sqlite3.connect(kb_db_path)) as conn:
             conn.execute("UPDATE pages SET status = 'removed' WHERE article_id = '5000665570'")
             conn.commit()
         await indexer.index_all(run_id="test-remove-sync", include_captions=True)

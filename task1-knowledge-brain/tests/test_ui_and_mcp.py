@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import sqlite3
+from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 from typing import Any, cast
@@ -171,7 +172,7 @@ async def test_ui_scripted_demo_chat_screenshot_upload_feedback_and_expert_loop(
             assert "Expert-Verified" in reask.text
             assert "badge-answered" in reask.text
 
-            with sqlite3.connect(kb_db_path) as conn:
+            with closing(sqlite3.connect(kb_db_path)) as conn:
                 fb_cnt = conn.execute("SELECT COUNT(*) FROM feedback").fetchone()[0]
             assert int(fb_cnt) == 1
     finally:

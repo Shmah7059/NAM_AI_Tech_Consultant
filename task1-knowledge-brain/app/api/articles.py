@@ -43,7 +43,7 @@ class SyncRunSummaryModel(BaseModel):
     added: int = Field(ge=0)
     updated: int = Field(ge=0)
     removed: int = Field(ge=0)
-    status: Literal["healthy", "suspicious", "failed"]
+    status: Literal["healthy", "suspicious", "skipped", "failed"]
     notes: str | None = None
 
 
@@ -71,7 +71,7 @@ class FreshnessResponseModel(BaseModel):
 
     kb_snapshot_at: str | None
     last_sync_at: str | None
-    last_sync_status: Literal["healthy", "suspicious", "failed", "never_run"]
+    last_sync_status: Literal["healthy", "suspicious", "skipped", "failed", "never_run"]
     counts: FreshnessCountsModel
     last_run: SyncRunSummaryModel | None
     history: list[SyncRunSummaryModel]
@@ -228,10 +228,14 @@ async def get_freshness(
     history: list[SyncRunSummaryModel] = []
     for r in sync_rows:
         st_raw = str(r["status"])
-        st: Literal["healthy", "suspicious", "failed"] = (
+        st: Literal["healthy", "suspicious", "skipped", "failed"] = (
             "suspicious"
             if st_raw == "suspicious"
-            else ("failed" if st_raw == "failed" else "healthy")
+            else (
+                "skipped"
+                if st_raw == "skipped"
+                else ("failed" if st_raw == "failed" else "healthy")
+            )
         )
         history.append(
             SyncRunSummaryModel(
@@ -247,7 +251,7 @@ async def get_freshness(
         )
 
     last_run = history[0] if history else None
-    last_sync_status: Literal["healthy", "suspicious", "failed", "never_run"] = (
+    last_sync_status: Literal["healthy", "suspicious", "skipped", "failed", "never_run"] = (
         last_run.status if last_run is not None else "never_run"
     )
     last_sync_at = (last_run.finished_at or last_run.started_at) if last_run is not None else None

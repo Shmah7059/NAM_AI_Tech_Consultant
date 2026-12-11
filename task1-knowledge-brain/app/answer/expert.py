@@ -54,9 +54,24 @@ CREATE TABLE IF NOT EXISTS sync_runs (
     added INTEGER NOT NULL DEFAULT 0,
     updated INTEGER NOT NULL DEFAULT 0,
     removed INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL CHECK(status IN ('healthy', 'suspicious', 'failed')),
+    status TEXT NOT NULL CHECK(status IN ('healthy', 'suspicious', 'skipped', 'failed')),
+    baseline_url_count INTEGER NOT NULL DEFAULT 0,
+    sitemap_url TEXT NOT NULL DEFAULT '',
     notes TEXT
 );
+
+CREATE TABLE IF NOT EXISTS sync_items (
+    run_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('added', 'updated', 'removed')),
+    sitemap_lastmod TEXT,
+    status TEXT NOT NULL CHECK(status IN ('pending', 'done', 'failed')) DEFAULT 'pending',
+    error TEXT,
+    flagged_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, url)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_items_run_status ON sync_items(run_id, status);
 """
 
 
@@ -112,6 +127,60 @@ class ExpertTaskStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self.db_path) as db:
             await db.executescript(_EXPERT_DDL)
+            await db.execute("BEGIN IMMEDIATE")
+            async with db.execute("PRAGMA table_info(sync_items)") as cursor:
+                item_cols = {str(r[1]) for r in await cursor.fetchall()}
+            if "flagged_count" not in item_cols:
+                await db.execute(
+                    "ALTER TABLE sync_items ADD COLUMN flagged_count INTEGER NOT NULL DEFAULT 0"
+                )
+            async with db.execute("PRAGMA table_info(expert_tasks)") as cursor:
+                expert_cols = {str(r[1]) for r in await cursor.fetchall()}
+            if "review_reason" not in expert_cols:
+                await db.execute("ALTER TABLE expert_tasks ADD COLUMN review_reason TEXT")
+            async with db.execute("PRAGMA table_info(sync_runs)") as cursor:
+                cols = {str(r[1]) for r in await cursor.fetchall()}
+            if "baseline_url_count" not in cols:
+                await db.execute(
+                    "ALTER TABLE sync_runs ADD COLUMN baseline_url_count INTEGER NOT NULL DEFAULT 0"
+                )
+            if "sitemap_url" not in cols:
+                await db.execute(
+                    "ALTER TABLE sync_runs ADD COLUMN sitemap_url TEXT NOT NULL DEFAULT ''"
+                )
+            async with db.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_runs'"
+            ) as cursor:
+                ddl_row = await cursor.fetchone()
+            if ddl_row is not None and "'skipped'" not in str(ddl_row[0] or ""):
+                await db.executescript(
+                    """
+                    CREATE TABLE sync_runs_v2 (
+                        run_id TEXT PRIMARY KEY,
+                        started_at TEXT NOT NULL,
+                        finished_at TEXT,
+                        added INTEGER NOT NULL DEFAULT 0,
+                        updated INTEGER NOT NULL DEFAULT 0,
+                        removed INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL CHECK(
+                            status IN ('healthy', 'suspicious', 'skipped', 'failed')
+                        ),
+                        baseline_url_count INTEGER NOT NULL DEFAULT 0,
+                        sitemap_url TEXT NOT NULL DEFAULT '',
+                        notes TEXT
+                    );
+                    INSERT INTO sync_runs_v2 (
+                        run_id, started_at, finished_at, added, updated, removed,
+                        status, baseline_url_count, sitemap_url, notes
+                    )
+                    SELECT
+                        run_id, started_at, finished_at, added, updated, removed,
+                        status, baseline_url_count, sitemap_url, notes
+                    FROM sync_runs;
+                    DROP TABLE sync_runs;
+                    ALTER TABLE sync_runs_v2 RENAME TO sync_runs;
+                    """
+                )
             await db.commit()
 
     @staticmethod
@@ -352,6 +421,7 @@ class ExpertTaskStore:
                     published_chunk_id = ?,
                     linked_article_ids_json = ?,
                     linked_article_hashes_json = ?,
+                    review_reason = NULL,
                     updated_at = ?
                 WHERE task_id = ?
                 """,
@@ -413,3 +483,42 @@ class ExpertTaskStore:
             comment=comment.strip(),
             created_at=now,
         )
+
+    @staticmethod
+    async def flag_tasks_for_article_change(
+        db: aiosqlite.Connection,
+        *,
+        article_id: str,
+        new_hash: str | None,
+        reason: str,
+    ) -> int:
+        """Flag linked expert answers within the caller's article transaction."""
+        async with db.execute(
+            """
+            UPDATE expert_tasks
+            SET status = 'needs_review', review_reason = ?, updated_at = ?
+            WHERE (
+                EXISTS (SELECT 1 FROM json_each(linked_article_ids_json) WHERE value = ?)
+                OR EXISTS (SELECT 1 FROM json_each(linked_article_hashes_json) WHERE key = ?)
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM json_each(linked_article_hashes_json) WHERE key = ? AND value = ?
+            )
+            """,
+            (reason, _now_iso(), article_id, article_id, article_id, new_hash),
+        ) as cursor:
+            return cursor.rowcount
+
+    async def get_review_reasons(self) -> dict[str, str]:
+        """Return `{task_id: review_reason}` for UI inspection of flagged tasks."""
+        if not self.db_path.exists():
+            return {}
+        await self.init_schema()
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute(
+                "SELECT task_id, review_reason FROM expert_tasks "
+                "WHERE review_reason IS NOT NULL AND review_reason != ''"
+            ) as cursor,
+        ):
+            return {str(r[0]): str(r[1]) for r in await cursor.fetchall()}

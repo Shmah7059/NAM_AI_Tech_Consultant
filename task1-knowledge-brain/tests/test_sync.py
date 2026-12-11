@@ -4,7 +4,7 @@ import asyncio
 import io
 import sqlite3
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,10 +13,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from openapi_core import OpenAPI
+from openapi_core.testing import MockRequest, MockResponse
 from PIL import Image
 
 from app.answer.expert import ExpertTaskStore
 from app.answer.pipeline import build_degraded_search_result
+from app.api.articles import router as articles_router
 from app.config import Settings, get_settings
 from app.crawl.db import CrawlDatabase
 from app.crawl.fetcher import FetchResult, PoliteFetcher
@@ -172,7 +175,12 @@ class SyncRuntime:
     embedder: TinyEmbedder
     index: MemoryIndex
 
-    async def seed_complete_crawl(self, *, index_articles: bool = True) -> None:
+    async def seed_complete_crawl(
+        self,
+        *,
+        index_articles: bool = True,
+        limit: int | None = None,
+    ) -> None:
         crawler = CrawlRunner(
             db=CrawlDatabase(self.db_path),
             fetcher=self.fetcher,
@@ -182,9 +190,9 @@ class SyncRuntime:
             batch_pause_s=0.0,
             concurrency=2,
         )
-        outcome = await crawler.run(log_fn=lambda _message: None)
+        outcome = await crawler.run(limit=limit, log_fn=lambda _message: None)
         assert outcome.status == "completed"
-        assert outcome.target_limit is None
+        assert outcome.target_limit == limit
         if index_articles:
             indexer = MemoryIndexer(
                 db_path=self.db_path,
@@ -336,6 +344,28 @@ async def test_mutable_help_center_add_update_failure_and_confirmed_removal(
         runtime.center.statuses.pop(article_one)
         assert failed_sync.status == "failed"
         assert failed_sync.failed == 1
+        fail_app = FastAPI()
+        fail_app.include_router(articles_router)
+        fail_app.include_router(ui_router)
+        fail_app.state.memory_index = runtime.index
+        fail_app.state.expert_store = store
+        fail_app.state.embedder = runtime.embedder
+        fail_settings = Settings(
+            data_dir=runtime.db_path.parent,
+            crawl_sitemap_url=runtime.center.sitemap_url,
+            crawl_contact_email="sync-test@example.com",
+            task1_api_key="test-sync-key",
+        )
+        fail_app.dependency_overrides[get_settings] = lambda: fail_settings
+        with TestClient(fail_app) as fail_client:
+            fail_api = fail_client.get("/v1/freshness", headers={"X-API-Key": "test-sync-key"})
+            assert fail_api.status_code == 200
+            assert fail_api.json()["last_sync_status"] == "failed"
+            assert fail_api.json()["history"][0]["status"] == "failed"
+            fail_ui = fail_client.get("/freshness")
+            assert fail_ui.status_code == 200
+            assert "badge-failed" in fail_ui.text
+            assert "HTTP 503" in fail_ui.text
         after_failed_edit = await CrawlDatabase(runtime.db_path).get_page(article_one)
         assert after_failed_edit is not None
         assert after_failed_edit.content_hash == before_failed_edit.content_hash
@@ -421,9 +451,12 @@ async def test_invalid_empty_unavailable_and_shrunken_sitemaps_preserve_kb(
 async def test_empty_and_twenty_article_sample_are_guarded_for_cli_ui_and_scheduler(
     tmp_path: Path,
 ) -> None:
+    spec = OpenAPI.from_file_path(str(REPO_ROOT / "contracts" / "task1.openapi.yaml"))
+
     async with _runtime(tmp_path / "empty", article_count=0) as empty:
         empty_outcome = await empty.service().run_sync()
-        assert empty_outcome.status == "guarded"
+        assert empty_outcome.status == "skipped"
+        assert "baseline guard" in empty_outcome.notes.lower()
         assert empty.center.sitemap_gets == 0
 
     async with _runtime(tmp_path / "sample", article_count=20) as sample:
@@ -431,7 +464,8 @@ async def test_empty_and_twenty_article_sample_are_guarded_for_cli_ui_and_schedu
         sitemap_fetches_after_sample_crawl = sample.center.sitemap_gets
         service = sample.service(min_baseline_articles=21)
         direct_outcome = await service.run_sync()
-        assert direct_outcome.status == "guarded"
+        assert direct_outcome.status == "skipped"
+        assert "baseline guard" in direct_outcome.notes.lower()
         assert sample.center.sitemap_gets == sitemap_fetches_after_sample_crawl
 
         scheduler = DailySyncScheduler(interval_s=1.0, sync_fn=service.run_sync)
@@ -447,21 +481,78 @@ async def test_empty_and_twenty_article_sample_are_guarded_for_cli_ui_and_schedu
             crawl_min_delay_s=0.0,
             crawl_max_delay_s=0.0,
             sync_min_baseline_articles=21,
+            task1_api_key="test-sync-key",
         )
         app = FastAPI()
+        app.include_router(articles_router)
         app.include_router(ui_router)
         app.state.memory_index = sample.index
         app.state.expert_store = ExpertTaskStore(sample.db_path)
         app.state.embedder = sample.embedder
         app.dependency_overrides[get_settings] = lambda: settings
         with TestClient(app) as client:
+            api_fresh = client.get("/v1/freshness", headers={"X-API-Key": "test-sync-key"})
+            assert api_fresh.status_code == 200
+            spec.validate_response(
+                MockRequest("http://localhost:8001", "get", "/v1/freshness"),
+                MockResponse(
+                    api_fresh.text.encode("utf-8"),
+                    status_code=api_fresh.status_code,
+                    headers={"content-type": "application/json"},
+                ),
+            )
+            payload = api_fresh.json()
+            assert payload["last_sync_status"] == "skipped"
+            assert payload["history"][0]["status"] == "skipped"
+            assert "baseline guard" in (payload["history"][0]["notes"] or "").lower()
+
             page = client.get("/freshness")
             assert page.status_code == 200
             assert 'type="submit" disabled' in page.text
+            assert "badge-skipped" in page.text
+            assert "baseline guard" in page.text.lower()
+
             manual = client.post("/ui/sync", headers={"HX-Request": "true"})
             assert manual.status_code == 200
-            assert "Sync guarded" in manual.text
+            assert "Sync skipped" in manual.text
+            assert "badge-skipped" in manual.text
         assert sample.center.sitemap_gets == sitemap_fetches_after_sample_crawl
+
+    # Even with >= 21 parsed pages, a capped crawl (target_limit=25) cannot authorize full sync!
+    async with _runtime(tmp_path / "capped25", article_count=25) as capped:
+        await capped.seed_complete_crawl(index_articles=False, limit=25)
+        fetches_before = capped.center.sitemap_gets
+        capped_service = capped.service(min_baseline_articles=21)
+        capped_outcome = await capped_service.run_sync()
+        assert capped_outcome.status == "skipped"
+        assert "unlimited crawl" in capped_outcome.notes.lower()
+        assert capped.center.sitemap_gets == fetches_before
+
+        capped_settings = Settings(
+            data_dir=capped.db_path.parent,
+            crawl_sitemap_url=capped.center.sitemap_url,
+            crawl_contact_email="sync-test@example.com",
+            crawl_min_delay_s=0.0,
+            crawl_max_delay_s=0.0,
+            sync_min_baseline_articles=21,
+            task1_api_key="test-sync-key",
+        )
+        capped_app = FastAPI()
+        capped_app.include_router(articles_router)
+        capped_app.include_router(ui_router)
+        capped_app.state.memory_index = capped.index
+        capped_app.state.expert_store = ExpertTaskStore(capped.db_path)
+        capped_app.state.embedder = capped.embedder
+        capped_app.dependency_overrides[get_settings] = lambda: capped_settings
+        with TestClient(capped_app) as client:
+            capped_page = client.get("/freshness")
+            assert capped_page.status_code == 200
+            assert 'type="submit" disabled' in capped_page.text
+            assert "badge-skipped" in capped_page.text
+            capped_api = client.get("/v1/freshness", headers={"X-API-Key": "test-sync-key"})
+            assert capped_api.status_code == 200
+            assert capped_api.json()["counts"]["active_articles"] == 25
+            assert capped_api.json()["last_sync_status"] == "skipped"
 
 
 @pytest.mark.asyncio
@@ -539,7 +630,7 @@ async def test_sync_reuses_cached_image_caption_after_article_edit(tmp_path: Pat
             captioner=captioner,
         )
         await indexer.index_all(run_id="sync-caption-prime", include_captions=True)
-        with sqlite3.connect(logger_path) as connection:
+        with closing(sqlite3.connect(logger_path)) as connection:
             calls_before = int(connection.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0])
         assert calls_before == 1
 
@@ -549,7 +640,7 @@ async def test_sync_reuses_cached_image_caption_after_article_edit(tmp_path: Pat
             lastmod="2026-12-02T00:00:00Z",
         )
         outcome = await runtime.service(captioner=captioner).run_sync()
-        with sqlite3.connect(logger_path) as connection:
+        with closing(sqlite3.connect(logger_path)) as connection:
             calls_after = int(connection.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0])
         assert outcome.updated == 1
         assert calls_after == calls_before

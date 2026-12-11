@@ -77,12 +77,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             max_requests_per_min=settings.api_rate_limit_per_min
         )
 
+    created_embedder = False
     if getattr(app.state, "embedder", None) is None:
         embedder: EmbeddingProvider = FastEmbedProvider(
             model_name=settings.embedding_model,
             cache_dir=settings.fastembed_cache_dir,
         )
         app.state.embedder = embedder
+        created_embedder = True
 
     if getattr(app.state, "reranker", None) is None and pricing is not None:
         rerank_client = (
@@ -111,6 +113,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await scheduler.stop()
+        if created_embedder and isinstance(app.state.embedder, FastEmbedProvider):
+            app.state.embedder.close()
 
 
 def _error_json(

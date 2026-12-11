@@ -62,7 +62,7 @@ class SyncOutcome(BaseModel):
     """Structured report produced by one daily/manual KB freshness sync."""
 
     run_id: str
-    status: Literal["healthy", "suspicious", "failed", "guarded"]
+    status: Literal["healthy", "suspicious", "skipped", "failed"]
     resumed: bool = False
     added: int = 0
     updated: int = 0
@@ -268,8 +268,12 @@ class DailySyncService:
                 if exc.sqlite_errorcode in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                     raise SyncAlreadyRunningError("A sync is already running.") from exc
                 raise
-            await self._init_all_schemas()
-            return await self._run_locked(resume=resume, revalidate_all=revalidate_all)
+            try:
+                await self._init_all_schemas()
+                return await self._run_locked(resume=resume, revalidate_all=revalidate_all)
+            finally:
+                if lease.in_transaction:
+                    await lease.rollback()
 
     async def _run_locked(self, *, resume: bool, revalidate_all: bool) -> SyncOutcome:
         run_id = f"sync-{uuid.uuid4().hex[:10]}"
@@ -306,8 +310,8 @@ class DailySyncService:
                 run_id,
                 started,
                 baseline,
-                "guarded",
-                "Sync requires at least "
+                "skipped",
+                "Sync skipped by baseline guard: requires at least "
                 f"{self.min_baseline_articles} active articles from a completed, unlimited crawl "
                 "of this sitemap.",
             )
@@ -414,7 +418,7 @@ class DailySyncService:
         run_id: str,
         started: str,
         baseline: int,
-        status: Literal["suspicious", "failed", "guarded"],
+        status: Literal["suspicious", "skipped", "failed"],
         notes: str,
         *,
         discovered: int = 0,
@@ -430,7 +434,7 @@ class DailySyncService:
                     run_id,
                     started,
                     _now_iso(),
-                    "failed" if status == "guarded" else status,
+                    status,
                     baseline,
                     self.sitemap_url,
                     notes,

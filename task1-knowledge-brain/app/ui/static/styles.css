@@ -243,19 +243,29 @@ td {
   text-transform: uppercase;
 }
 
-.badge-answered {
+.badge-answered,
+.badge-healthy {
   background: var(--ok-bg);
   color: var(--ok-fg);
 }
 
 .badge-partial,
 .badge-open,
-.badge-needs_review {
+.badge-needs_review,
+.badge-suspicious,
+.badge-in_progress {
   background: var(--warn-bg);
   color: var(--warn-fg);
 }
 
-.badge-unknown {
+.badge-skipped,
+.badge-never_run {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.badge-unknown,
+.badge-failed {
   background: var(--unk-bg);
   color: var(--unk-fg);
 }

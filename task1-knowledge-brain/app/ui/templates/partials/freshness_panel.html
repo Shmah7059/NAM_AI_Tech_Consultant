@@ -2,7 +2,10 @@
   <div class="section-heading">
     <div>
       <h1>Knowledge Base freshness</h1>
-      <p class="subtitle">Snapshot updated {{ freshness.kb_snapshot_at or "not available yet" }}.</p>
+      <p class="subtitle">
+        Snapshot updated {{ freshness.kb_snapshot_at or "not available yet" }}
+        · Last sync: <span class="badge badge-{{ freshness.last_sync_status }}">{{ freshness.last_sync_status }}</span>
+      </p>
     </div>
     <form hx-post="/ui/sync" hx-target="#freshness-panel" hx-swap="outerHTML">
       <button class="btn" type="submit" {% if not sync_enabled %}disabled{% endif %}>
@@ -37,7 +40,11 @@
       {% for run in freshness.history %}
         <tr>
           <td>{{ run.started_at }}</td>
-          <td>{{ "In progress" if not run.finished_at else run.status }}</td>
+          <td>
+            <span class="badge badge-{{ run.status if run.finished_at else 'in_progress' }}">
+              {{ "In progress" if not run.finished_at else run.status }}
+            </span>
+          </td>
           <td>{{ run.added }}</td><td>{{ run.updated }}</td><td>{{ run.removed }}</td>
           <td>{{ sync_failure_counts.get(run.run_id, 0) }}</td>
           <td>{{ run.notes or "" }}</td>

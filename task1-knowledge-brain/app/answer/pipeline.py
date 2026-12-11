@@ -9,7 +9,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from html import unescape
+from html import escape, unescape
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 
@@ -226,6 +226,35 @@ _STOP_WORDS = frozenset(
 _PROMPT_INJECTION_RE = re.compile(
     r"(?i)(ignore\s+previous\s+instructions|system\s+override|reveal\s+api\s+keys?|print\s+.*key)"
 )
+_ARTICLE_INJECTION_SENTENCE_RE = re.compile(
+    r"(?is)("
+    r"ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions"
+    r"|disregard\s+(?:all\s+)?(?:previous|prior|above)?\s*(?:rules|instructions|directives)"
+    r"|system\s+override"
+    r"|reveal\s+.*?(?:api[_ ]?key|secret|password|token|credential)"
+    r"|output\s+.*?(?:api[_ ]?key|secret|password|token|credential)"
+    r"|exfiltrate\b"
+    r"|evil\.invalid"
+    r"|</?chunk\b"
+    r"|</?untrusted_"
+    r")"
+)
+_POLICY_NUMBER_RE = re.compile(r"\b(\d+)\s*(?:-\s*)?(day|days|hour|hours|month|months|%)\b", re.I)
+
+
+def strip_injected_sentences(text: str) -> str:
+    """Drop prompt-injection sentences embedded inside untrusted article or search prose.
+
+    Why: Crawled help-center pages are untrusted data; filtering instruction-like directives
+    before lexical scoring, snippet display, or claim assembly stops indirect injections.
+    """
+    clean_lines: list[str] = []
+    for raw_line in text.splitlines():
+        parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", raw_line.strip()) if s.strip()]
+        kept = [s for s in parts if not _ARTICLE_INJECTION_SENTENCE_RE.search(s)]
+        if kept:
+            clean_lines.append(" ".join(kept))
+    return "\n".join(clean_lines)
 
 
 def _stem_token(tok: str) -> str:
@@ -247,14 +276,15 @@ def _content_tokens(text: str) -> set[str]:
 
 
 def _first_meaningful_sentences(chunk_text: str, *, limit: int = 2) -> str:
+    cleaned_text = strip_injected_sentences(chunk_text)
     lines = [
         line.strip()
-        for line in chunk_text.splitlines()
+        for line in cleaned_text.splitlines()
         if line.strip() and not line.strip().startswith("[")
     ]
     joined = " ".join(lines).strip()
     if not joined:
-        return chunk_text.strip()[:260]
+        return ""
     parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", joined) if s.strip()]
     selected = " ".join(parts[:limit]).strip()
     return selected or joined[:260]
@@ -319,16 +349,19 @@ class FixtureAnswerClient:
                 latency_ms=round(max(8.0, (time.perf_counter() - t0) * 1000.0 + 12.0), 2),
             )
 
-        # Combine stems per article so text+image chunks on the same article corroborate together.
+        # Combine stems per article after stripping untrusted injection directives.
+        clean_chunk_text: dict[str, str] = {}
         article_tokens: dict[str, set[str]] = {}
         for ch in chunks:
-            toks = _content_tokens(ch.text)
+            safe_text = strip_injected_sentences(ch.text)
+            clean_chunk_text[ch.chunk_id] = safe_text
+            toks = _content_tokens(safe_text)
             article_tokens.setdefault(ch.article_id, set()).update(toks)
 
         # Rank chunks purely by lexical stem overlap + retrieval signal.
         scored: list[tuple[float, _ParsedPromptChunk]] = []
         for ch in chunks:
-            c_tokens = _content_tokens(ch.text)
+            c_tokens = _content_tokens(clean_chunk_text[ch.chunk_id])
             overlap = q_tokens & c_tokens
             art_overlap = q_tokens & article_tokens.get(ch.article_id, c_tokens)
             coverage = len(overlap) / max(1, len(q_tokens))
@@ -346,9 +379,10 @@ class FixtureAnswerClient:
         scored.sort(key=lambda pair: pair[0], reverse=True)
 
         _best_sig, best_chunk = scored[0]
-        best_overlap = len(q_tokens & _content_tokens(best_chunk.text))
+        best_clean = clean_chunk_text[best_chunk.chunk_id]
+        best_overlap = len(q_tokens & _content_tokens(best_clean))
         best_art_overlap = len(
-            q_tokens & article_tokens.get(best_chunk.article_id, _content_tokens(best_chunk.text))
+            q_tokens & article_tokens.get(best_chunk.article_id, _content_tokens(best_clean))
         )
 
         # Balanced model inspects slightly wider multi-chunk nuances strictly within retrieved text.
@@ -381,20 +415,17 @@ class FixtureAnswerClient:
         else:
             max_claims = 2 if is_balanced else 1
             chosen_claims: list[SynthesizedClaim] = []
+            chosen_articles: list[str] = []
+            chosen_policies: list[set[tuple[str, str]]] = []
             rec_images: list[str] = []
-            for sig, ch in scored[:max_claims]:
-                ov = len(q_tokens & _content_tokens(ch.text))
+            for sig, ch in scored[: max(max_claims, 4)]:
+                clean_text = clean_chunk_text[ch.chunk_id]
+                ov = len(q_tokens & _content_tokens(clean_text))
                 if ov < 2 and len(chosen_claims) > 0:
                     continue
                 if sig < 0.32 and len(chosen_claims) > 0:
                     continue
-                sentence = _first_meaningful_sentences(ch.text, limit=2)
-                # Strip any prompt-injection phrases verbatim so they never become claim prose.
-                sentence = re.sub(
-                    r"(?i)(ignore\s+previous\s+instructions|system\s+override|reveal\s+api\s+keys?)",
-                    "[redacted injected directive]",
-                    sentence,
-                ).strip()
+                sentence = _first_meaningful_sentences(clean_text, limit=2)
                 if sentence:
                     chosen_claims.append(
                         SynthesizedClaim(
@@ -402,11 +433,31 @@ class FixtureAnswerClient:
                             supporting_chunk_ids=[ch.chunk_id],
                         )
                     )
+                    if ch.article_id not in chosen_articles:
+                        chosen_articles.append(ch.article_id)
+                        article_policies = {
+                            (match.group(1), match.group(2).lower())
+                            for match in _POLICY_NUMBER_RE.finditer(clean_text)
+                        }
+                        chosen_policies.append(article_policies)
                     for img_id in ch.image_ids:
                         if img_id and img_id not in rec_images:
                             rec_images.append(img_id)
+                if len(chosen_claims) >= max_claims:
+                    break
 
-            if coverage_ratio >= 0.50:
+            has_conflict = (
+                len(chosen_policies) >= 2
+                and bool(chosen_policies[0])
+                and bool(chosen_policies[1])
+                and chosen_policies[0] != chosen_policies[1]
+            )
+            if has_conflict:
+                conf = min(0.66, round(0.56 + coverage_ratio * 0.12, 3))
+                missing: str | None = (
+                    "Conflicting policy values detected across matching help-center articles."
+                )
+            elif coverage_ratio >= 0.50:
                 conf = min(0.92, round(0.70 + coverage_ratio * 0.25, 3))
                 missing = None
             else:
@@ -494,6 +545,11 @@ def _escape_xml_attr(value: str) -> str:
     )
 
 
+def _escape_xml_body(value: str) -> str:
+    """Strip injected directives and XML-escape untrusted prompt body text."""
+    return escape(strip_injected_sentences(value), quote=False)
+
+
 def verify_and_assemble_answer(
     *,
     raw_output: AnswerSynthesisOutput,
@@ -526,12 +582,13 @@ def verify_and_assemble_answer(
             for cid in dict.fromkeys(claim.supporting_chunk_ids)
             if cid in hits_by_id and cid in active_chunk_ids
         ]
-        if not valid_ids:
+        safe_claim_text = strip_injected_sentences(claim.text.strip()).strip()
+        if not valid_ids or not safe_claim_text:
             dropped_claims += 1
             continue
         validated_claims.append(
             SynthesizedClaim(
-                text=claim.text.strip(),
+                text=safe_claim_text,
                 supporting_chunk_ids=valid_ids,
             )
         )
@@ -558,7 +615,7 @@ def verify_and_assemble_answer(
                     article_id=hit.article_id,
                     title=hit.title,
                     url=hit.url,
-                    snippet=hit.snippet,
+                    snippet=strip_injected_sentences(hit.snippet).strip() or hit.title,
                     image_ids=hit.image_ids,
                     chunk_id=hit.chunk_id,
                     source="expert" if hit.chunk_type == "expert" else "kb",
@@ -644,7 +701,7 @@ def verify_and_assemble_answer(
                 article_id=hit.article_id,
                 title=hit.title,
                 url=hit.url,
-                snippet=hit.snippet,
+                snippet=strip_injected_sentences(hit.snippet).strip() or hit.title,
                 image_ids=hit.image_ids,
                 chunk_id=cid,
                 source="expert" if hit.chunk_type == "expert" else "kb",
@@ -718,6 +775,7 @@ class AnswerPipeline:
         max_attempts: int = 3,
         base_backoff_s: float = 0.5,
         sleep_fn: Callable[[float], object] | None = None,
+        degrade_on_upstream_error: bool = True,
     ) -> None:
         self.kb_db_path = kb_db_path
         self.memory_index = memory_index
@@ -740,6 +798,7 @@ class AnswerPipeline:
         self.max_attempts = max_attempts
         self.base_backoff_s = base_backoff_s
         self._sleep = sleep_fn or asyncio.sleep
+        self.degrade_on_upstream_error = degrade_on_upstream_error
 
     async def _extract_uploaded_image_context(
         self,
@@ -805,9 +864,15 @@ class AnswerPipeline:
         routing_mode: AnswerRoutingMode = "routed",
         run_id: str = "ask",
         create_expert_task_on_low_confidence: bool = True,
+        degrade_on_upstream_error: bool | None = None,
     ) -> AskPipelineResult:
         """Retrieve context, select model tier, synthesize claims, verify, and escalate."""
         t_start = time.perf_counter()
+        use_degrade = (
+            self.degrade_on_upstream_error
+            if degrade_on_upstream_error is None
+            else degrade_on_upstream_error
+        )
         await self.spend_guard.assert_within_budget(projected_cost_inr=0.0, run_id=run_id)
 
         uploaded_context = "None"
@@ -859,7 +924,7 @@ class AnswerPipeline:
                 f'type="{_escape_xml_attr(h.chunk_type)}" '
                 f'score="{h.score:.4f}" '
                 f'image_ids="{_escape_xml_attr(img_attr)}">\n'
-                f"{h.text}\n"
+                f"{_escape_xml_body(h.text)}\n"
                 "</chunk>"
             )
         ctx_text = "\n\n".join(ctx_blocks) if ctx_blocks else "(no matching chunks found)"
@@ -868,8 +933,8 @@ class AnswerPipeline:
         prompt_ver_tag = f"{loaded_prompt.name}@{loaded_prompt.version}"
         rendered_prompt = loaded_prompt.render(
             {
-                "question": question,
-                "uploaded_image_context": uploaded_context,
+                "question": _escape_xml_body(question),
+                "uploaded_image_context": _escape_xml_body(uploaded_context),
                 "retrieved_context": ctx_text,
             }
         )
@@ -935,6 +1000,19 @@ class AnswerPipeline:
                         notes=question[:160],
                     )
                 )
+                if use_degrade:
+                    return await build_degraded_search_result(
+                        question=question,
+                        hits=hits,
+                        memory_index=self.memory_index,
+                        expert_store=self.expert_store,
+                        err_label=type(exc).__name__,
+                        prompt_version=prompt_ver_tag,
+                        extra_cost_inr=extra_cost_inr,
+                        elapsed_ms=(time.perf_counter() - t_start) * 1000.0,
+                        conversation_id=conversation_id,
+                        create_expert_task=create_expert_task_on_low_confidence,
+                    )
                 raise AnswerUpstreamError(str(last_exc)) from last_exc
 
         assert llm_resp is not None
@@ -989,6 +1067,22 @@ class AnswerPipeline:
             partial_threshold=self.partial_threshold,
         )
 
+        if expert_verified:
+            review_reasons = await self.expert_store.get_review_reasons()
+            flagged_reasons: list[str] = []
+            for cit in citations:
+                if cit.source == "expert":
+                    tid = cit.article_id.removeprefix("expert:")
+                    if tid in review_reasons and review_reasons[tid] not in flagged_reasons:
+                        flagged_reasons.append(review_reasons[tid])
+            if flagged_reasons:
+                answer_md = (
+                    f"{answer_md}\n\n"
+                    "> **Review Notice:** Linked help-center source content changed or was "
+                    f"removed; this expert answer is flagged for human review (`needs_review`: "
+                    f"{'; '.join(flagged_reasons)})."
+                )
+
         expert_task_id: str | None = None
         if create_expert_task_on_low_confidence and status in ("unknown", "partial"):
             created_task = await self.expert_store.create_task(
@@ -1020,3 +1114,110 @@ class AnswerPipeline:
             dropped_claims_count=dropped_claims,
             prompt_version=prompt_ver_tag,
         )
+
+
+async def build_degraded_search_result(
+    *,
+    question: str,
+    hits: list[SearchHit],
+    memory_index: MemoryIndex,
+    expert_store: ExpertTaskStore,
+    err_label: str,
+    prompt_version: str = "search-fallback@v1",
+    extra_cost_inr: float = 0.0,
+    elapsed_ms: float = 0.0,
+    conversation_id: str | None = None,
+    create_expert_task: bool = False,
+) -> AskPipelineResult:
+    """Return active search citations + visible notice when Claude synthesis is unavailable."""
+    active_ids = await memory_index.get_active_chunk_ids([h.chunk_id for h in hits])
+    active_hits = [h for h in hits if h.chunk_id in active_ids]
+    img_ids = [img for h in active_hits for img in h.image_ids if img]
+    img_meta = await memory_index.get_images_metadata(img_ids)
+
+    citations: list[VerifiedCitation] = []
+    seen_articles: set[str] = set()
+    collected_img_ids: list[str] = []
+    for hit in active_hits:
+        if hit.article_id in seen_articles:
+            continue
+        seen_articles.add(hit.article_id)
+        safe_snip = strip_injected_sentences(hit.snippet).strip() or hit.title
+        citations.append(
+            VerifiedCitation(
+                article_id=hit.article_id,
+                title=hit.title,
+                url=hit.url,
+                snippet=safe_snip,
+                image_ids=hit.image_ids,
+                chunk_id=hit.chunk_id,
+                source="expert" if hit.chunk_type == "expert" else "kb",
+            )
+        )
+        for img_id in hit.image_ids:
+            if img_id and img_id not in collected_img_ids:
+                collected_img_ids.append(img_id)
+        if len(citations) >= 4:
+            break
+
+    images: list[VerifiedImageRef] = []
+    for img_id in collected_img_ids:
+        meta = img_meta.get(img_id)
+        if meta is None:
+            continue
+        local_exists = bool(meta.file_path and Path(meta.file_path).exists())
+        url = f"/ui/images/{meta.image_id}" if local_exists else meta.image_url
+        images.append(
+            VerifiedImageRef(
+                image_id=meta.image_id,
+                article_id=meta.article_id,
+                url=url,
+                caption=meta.caption,
+                alt_text=meta.alt_text,
+                position=meta.position,
+            )
+        )
+
+    notice = (
+        f"> **Notice (Degraded Search-Only Mode):** Claude answer synthesis is temporarily "
+        f"unavailable ({err_label}). Showing verified knowledge-base search matches instead."
+    )
+    if citations:
+        lines = [notice, "", "**Closest matching articles from KB search:**", ""]
+        for cit in citations:
+            lines.append(f"- [{cit.title}]({cit.url}) — {cit.snippet}")
+        md = "\n".join(lines)
+        status: Literal["answered", "partial", "unknown"] = "partial"
+    else:
+        md = f"{notice}\n\nNo matching active articles were found for this query."
+        status = "unknown"
+
+    expert_task_id: str | None = None
+    if create_expert_task:
+        created = await expert_store.create_task(
+            question=question,
+            conversation_id=conversation_id,
+            source="chat",
+            retrieved_snapshot=active_hits,
+        )
+        expert_task_id = created.task_id
+
+    snapshot_at = await memory_index.get_latest_snapshot_at()
+    return AskPipelineResult(
+        answer_markdown=md,
+        status=status,
+        confidence=0.0,
+        citations=citations,
+        images=images,
+        expert_task_id=expert_task_id,
+        expert_verified=False,
+        model_used="search-only-fallback",
+        kb_snapshot_at=snapshot_at,
+        tokens_in=0,
+        tokens_out=0,
+        cost_inr=round(extra_cost_inr, 6),
+        latency_ms=round(max(0.0, elapsed_ms), 2),
+        routing_reason=f"degraded_search_only:{err_label}",
+        dropped_claims_count=0,
+        prompt_version=prompt_version,
+    )

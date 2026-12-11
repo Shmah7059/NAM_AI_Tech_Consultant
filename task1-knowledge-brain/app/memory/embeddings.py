@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 from pathlib import Path
 from typing import Protocol
 
@@ -71,3 +72,11 @@ class FastEmbedProvider:
 
     async def embed_query(self, text: str) -> list[float]:
         return await asyncio.to_thread(self._embed_query_sync, text)
+
+    def close(self) -> None:
+        """Release ONNX Runtime session handles promptly (critical for Windows temp cleanup)."""
+        embedder = getattr(self, "_embedder", None)
+        if embedder is not None:
+            self._embedder = None  # type: ignore[assignment]
+            del embedder
+            gc.collect()

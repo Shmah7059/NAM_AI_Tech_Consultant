@@ -693,7 +693,7 @@ components:
           minimum: 0
         status:
           type: string
-          enum: [healthy, suspicious, failed]
+          enum: [healthy, suspicious, skipped, failed]
         notes:
           type: ["string", "null"]
 
@@ -752,7 +752,7 @@ components:
           type: ["string", "null"]
         last_sync_status:
           type: string
-          enum: [healthy, suspicious, failed, never_run]
+          enum: [healthy, suspicious, skipped, failed, never_run]
         counts:
           $ref: "#/components/schemas/FreshnessCounts"
         last_run:

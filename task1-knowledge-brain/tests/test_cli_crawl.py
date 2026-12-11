@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 from tests.fake_http import start_fake_server
@@ -98,7 +99,7 @@ def test_cli_dry_run_and_subprocess_kill_resume_retains_limit(tmp_path: Path) ->
         assert dry_json["status"] == "dry_run"
         assert len(dry_json["planned_urls"]) == 6
         if db_path.exists():
-            with sqlite3.connect(db_path) as conn:
+            with closing(sqlite3.connect(db_path)) as conn:
                 cnt = conn.execute("SELECT COUNT(*) FROM pages").fetchone()[0]
                 assert cnt == 0
 
@@ -133,7 +134,7 @@ def test_cli_dry_run_and_subprocess_kill_resume_retains_limit(tmp_path: Path) ->
         while time.monotonic() < deadline:
             if db_path.exists():
                 try:
-                    with sqlite3.connect(db_path) as conn:
+                    with closing(sqlite3.connect(db_path)) as conn:
                         row = conn.execute(
                             "SELECT COUNT(*) FROM pages WHERE status = 'parsed'"
                         ).fetchone()
@@ -148,7 +149,7 @@ def test_cli_dry_run_and_subprocess_kill_resume_retains_limit(tmp_path: Path) ->
         proc.kill()
         proc.wait(timeout=5.0)
 
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn:
             parsed_after_kill = conn.execute(
                 "SELECT url FROM pages WHERE status = 'parsed'"
             ).fetchall()
