@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section><h1>Meeting 2 — review suggested changes</h1>
+<p>Check every match and classification. Meeting text is untrusted client content. Omission does not remove an item.</p>
+<form method="post" action="/runs/{{run.run_id}}/changes/apply">
+<input type="hidden" name="meeting" value="{{ meeting }}">
+<input type="hidden" name="actor" value="consultant">
+{% for row in plan.decisions %}
+<article><label>Type <select class="kind">
+{% for kind in ["unchanged","modified","new","removed","out of scope","conflicting"] %}
+<option value="{{kind}}" {% if row.kind == kind %}selected{% endif %}>{{kind}}</option>{% endfor %}
+</select></label>
+<label>Existing item ID <input class="target" value="{{row.target}}"></label>
+<label>Meeting 2 evidence <textarea class="quote">{{row.quote}}</textarea></label>
+{% if row.needs_confirmation %}<label><input class="confirmed" type="checkbox" required> Confirm this uncertain match</label>{% endif %}
+</article>
+{% endfor %}
+<textarea hidden name="plan_json">{{plan.model_dump_json()}}</textarea>
+<button type="submit">Confirm and create draft</button></form>
+<script>
+const form=document.querySelector('form');
+form.addEventListener('submit',(event)=>{const plan=JSON.parse(form.elements.plan_json.value);
+document.querySelectorAll('article').forEach((card,index)=>{
+if(card.querySelector('.confirmed') && !card.querySelector('.confirmed').checked){event.preventDefault();return;}
+plan.decisions[index].kind=card.querySelector('.kind').value;
+plan.decisions[index].target=card.querySelector('.target').value;
+plan.decisions[index].quote=card.querySelector('.quote').value;
+plan.decisions[index].needs_confirmation=false;
+});form.elements.plan_json.value=JSON.stringify(plan);});
+</script></section>
+{% endblock %}
+

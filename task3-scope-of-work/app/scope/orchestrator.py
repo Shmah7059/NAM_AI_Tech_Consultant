@@ -90,6 +90,8 @@ class ScopeOrchestrator:
         if record is None:
             raise ValueError(f"Scope run not found: {run_id}")
 
+        if record.lifecycle_status == "completed":
+            return record
         started = time.perf_counter()
         record.lifecycle_status = "running"
         record.error_message = None

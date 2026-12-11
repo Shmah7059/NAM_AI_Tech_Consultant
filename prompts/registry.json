@@ -202,6 +202,17 @@
           "changelog": "Initial ReviewerOutput audit prompt for bounded revision loops."
         }
       }
+    },
+    "scope_match": {
+      "active_version": "v1",
+      "description": "Evidence-based meeting changes",
+      "versions": {
+        "v1": {
+          "file": "scope_match/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial reviewed match plan"
+        }
+      }
     }
   }
 }

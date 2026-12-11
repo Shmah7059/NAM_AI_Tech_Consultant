@@ -303,6 +303,9 @@ class FixtureScopeClient:
         if prompt_name == "scope_extract":
             raw_obj: BaseModel = _fixture_extract(variables)
             tokens_out = 280
+        elif prompt_name == "scope_match":
+            raw_obj = output_model.model_validate_json(variables["suggestions"])
+            tokens_out = estimate_tokens(raw_obj.model_dump_json())
         elif prompt_name == "scope_interrogate":
             raw_obj = _fixture_interrogate(variables)
             tokens_out = 260

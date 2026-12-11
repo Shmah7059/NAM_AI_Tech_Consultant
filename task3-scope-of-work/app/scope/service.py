@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -165,6 +166,17 @@ class ScopeService:
             simulate_interrupt_after=simulate_interrupt_after,
         )
 
+    @staticmethod
+    def draft_from(record: ScopeRunRecord) -> ScopeRunRecord:
+        draft = record.model_copy(deep=True)
+        draft.run_id = f"{record.run_id.split('~')[0]}~{uuid4().hex[:12]}"
+        draft.created_at = datetime.now(UTC).isoformat(timespec="seconds")
+        draft.approval_status = "draft"
+        draft.approved_by = draft.approved_at = None
+        if draft.proposal:
+            draft.proposal.revision_number += 1
+        return draft
+
     async def save_question_answers(
         self,
         *,
@@ -175,9 +187,13 @@ class ScopeService:
         record = await self.store.get_run(run_id)
         if record is None or record.interrogator is None:
             raise KeyError(f"Run or questions not found for {run_id}")
+        interrogator = record.interrogator
 
+        if record.approval_status == "approved":
+            record = self.draft_from(record)
+        record.approval_status = "draft"
         updated_count = 0
-        for question in record.interrogator.questions:
+        for question in interrogator.questions:
             if question.question_id in answers:
                 cleaned = answers[question.question_id].strip()
                 question.client_answer = cleaned or None
@@ -190,11 +206,11 @@ class ScopeService:
             and record.estimate is not None
         ):
             prop_out, extra_cost = await run_proposal_writer(
-                run_id=run_id,
+                run_id=record.run_id,
                 project_name=record.project_name,
                 intake=record.intake,
                 extractor=record.extractor,
-                interrogator=record.interrogator,
+                interrogator=interrogator,
                 solutions=record.solutions,
                 estimate=record.estimate,
                 llm_client=self.llm_client,
@@ -205,10 +221,10 @@ class ScopeService:
 
         await self.store.save_run(record)
         await self.store.append_event(
-            run_id=run_id,
+            run_id=record.run_id,
             actor=actor,
             action="questions_updated",
-            details=f"Saved client answers for {updated_count} question(s).",
+            details=f"Edited from {run_id}. Saved client answers for {updated_count} question(s).",
         )
         return record
 
@@ -221,10 +237,14 @@ class ScopeService:
         record = await self.store.get_run(run_id)
         if record is None or record.estimate is None:
             raise KeyError(f"Run or estimate not found for {run_id}")
+        estimate = record.estimate
 
+        if record.approval_status == "approved":
+            record = self.draft_from(record)
+        record.approval_status = "draft"
         patch_map = {item.req_id: item for item in patch.items}
         updated_items = []
-        for item in record.estimate.items:
+        for item in estimate.items:
             p = patch_map.get(item.req_id)
             if p is None:
                 updated_items.append(item)
@@ -266,7 +286,7 @@ class ScopeService:
             and record.solutions is not None
         ):
             prop_out, cost_prop = await run_proposal_writer(
-                run_id=run_id,
+                run_id=record.run_id,
                 project_name=record.project_name,
                 intake=record.intake,
                 extractor=record.extractor,
@@ -277,7 +297,7 @@ class ScopeService:
                 revision_number=(record.proposal.revision_number if record.proposal else 1) + 1,
             )
             rev_out, cost_rev = await run_reviewer(
-                run_id=run_id,
+                run_id=record.run_id,
                 extractor=record.extractor,
                 solutions=record.solutions,
                 estimate=recalculated,
@@ -293,11 +313,11 @@ class ScopeService:
 
         await self.store.save_run(record)
         await self.store.append_event(
-            run_id=run_id,
+            run_id=record.run_id,
             actor=patch.actor,
             action="estimate_edited",
             details=(
-                f"Updated rate=${patch.hourly_rate_usd:.2f}, "
+                f"Edited from {run_id}. Updated rate=${patch.hourly_rate_usd:.2f}, "
                 f"buffer={patch.risk_buffer_pct * 100:.0f}%, "
                 f"likely=${recalculated.totals.total_price_likely_usd:,.2f}"
             ),
@@ -321,7 +341,7 @@ class ScopeService:
         allowed: dict[ApprovalStatus, set[ApprovalStatus]] = {
             "draft": {"in_review"},
             "in_review": {"approved", "draft"},
-            "approved": {"in_review"},
+            "approved": set(),
         }
         if target_status == current:
             return record
@@ -352,7 +372,9 @@ class ScopeService:
         )
         return record
 
-    async def export_approved_proposal(self, run_id: str) -> tuple[str, str, ScopeRunRecord]:
+    async def export_approved_proposal(
+        self, run_id: str, actor: str = "local reviewer", format: str = "markdown"
+    ) -> tuple[str, str, ScopeRunRecord]:
         """Server-enforced export gate blocking export unless approval_status == 'approved'."""
         record = await self.store.get_run(run_id)
         if record is None:
@@ -372,10 +394,19 @@ class ScopeService:
             f"<!-- APPROVED BY: {record.approved_by} AT: {record.approved_at} "
             f"PROVENANCE: {record.provenance} -->\n\n"
         )
+        assert record.proposal is not None and record.estimate is not None
+        integrity = (
+            f"Approved version {record.proposal.revision_number} | "
+            f"Total hours {record.estimate.totals.total_hours_likely:.2f} | "
+            f"Total price ${record.estimate.totals.total_price_likely_usd:.2f} USD | "
+            f"{record.estimate.totals.formula_summary}\n\n"
+        )
         await self.store.append_event(
             run_id=run_id,
-            actor=record.approved_by or "reviewer",
+            actor=actor,
             action="proposal_exported",
-            details=f"Exported approved proposal ({filename})",
+            details=(
+                f"Exported approved proposal ({format}, version {record.proposal.revision_number})"
+            ),
         )
-        return filename, header + record.proposal.proposal_markdown, record
+        return filename, header + integrity + record.proposal.proposal_markdown, record

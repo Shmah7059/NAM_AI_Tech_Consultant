@@ -96,6 +96,12 @@ class ScopeStore:
                 )
                 """
             )
+            # Enforce immutability even if an old client races an approval.
+            await conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS freeze_approved BEFORE UPDATE ON scope_runs
+                WHEN OLD.approval_status = 'approved'
+                BEGIN SELECT RAISE(ABORT, 'Approved scope is immutable'); END
+            """)
             await conn.commit()
 
     async def create_run(

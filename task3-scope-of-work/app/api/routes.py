@@ -215,16 +215,22 @@ async def transition_status(
 async def export_run(
     run_id: str,
     request: Request,
-    format: str = Query(default="markdown", pattern="^(markdown|json)$"),
+    format: str = Query(default="markdown", pattern="^(markdown|json|docx|pdf)$"),
 ) -> Response:
     svc = _get_service(request)
     try:
-        filename, markdown, record = await svc.export_approved_proposal(run_id)
+        filename, markdown, record = await svc.export_approved_proposal(
+            run_id, request.query_params.get("actor", "local reviewer"), format
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ApprovalRequiredError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    if format in {"pdf", "docx"}:
+        from app.scope.exports import document_response
+
+        return document_response(markdown, format, filename)
     if format == "json":
         assert record.proposal is not None
         return Response(
@@ -237,3 +243,78 @@ async def export_run(
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@api_router.get("/runs/{run_id}/changes")
+async def get_changes(run_id: str, request: Request) -> dict[str, object]:
+    from app.scope.changes import Decision
+
+    record = await _get_service(request).store.get_run(run_id)
+    if record is None or not record.extractor or not record.extractor.change_parent:
+        raise HTTPException(status_code=404, detail="Change order not found")
+    return {
+        "parent": record.extractor.change_parent,
+        "decisions": [
+            Decision.model_validate_json(v).model_dump()
+            for v in record.extractor.change_decisions.values()
+        ],
+    }
+
+
+@api_router.post("/runs/{run_id}/changes/preview")
+async def preview_changes(
+    run_id: str, request: Request, payload: dict[str, str]
+) -> dict[str, object]:
+    from app.scope.changes import suggest
+
+    record = await _get_service(request).store.get_run(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    plan = await suggest(_get_service(request), record, payload["meeting"])
+    return {"decisions": [item.model_dump() for item in plan.decisions]}
+
+
+@api_router.post("/runs/{run_id}/changes")
+async def apply_changes(
+    run_id: str, request: Request, payload: dict[str, object]
+) -> RunDetailEnvelope:
+    from app.scope.changes import MatchPlan, revise
+
+    svc = _get_service(request)
+    record = await svc.store.get_run(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    try:
+        plan = MatchPlan.model_validate(payload["plan"])
+        updated = await revise(
+            svc,
+            record,
+            str(payload["meeting"]),
+            plan,
+            str(payload.get("actor", "consultant")),
+            full=bool(payload.get("full_replay", False)),
+        )
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RunDetailEnvelope(run=updated, events=await svc.store.list_events(updated.run_id))
+
+
+@api_router.get("/runs/{run_id}/changes/order")
+async def export_change_order(run_id: str, request: Request) -> Response:
+    record = await _get_service(request).store.get_run(run_id)
+    if record is None or record.approval_status != "approved" or record.estimate is None:
+        raise HTTPException(
+            status_code=403, detail="Approve the revised scope before exporting extras"
+        )
+    extras = [item for item in record.estimate.items if not item.in_scope]
+    body = [
+        f"# Change Order — {record.project_name}",
+        f"Approved version {record.proposal.revision_number if record.proposal else 1}",
+        "",
+    ]
+    body.extend(
+        f"- {item.req_id}: {item.title} — {item.hours_low}–{item.hours_high} hours, "
+        f"${item.price_likely_usd:.2f}"
+        for item in extras
+    )
+    return Response("\n".join(body), media_type="text/markdown")

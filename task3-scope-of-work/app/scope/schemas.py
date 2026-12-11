@@ -129,6 +129,9 @@ class MergedRequirement(BaseModel):
 class ExtractorOutput(BaseModel):
     """Stage 2 deduplicated output."""
 
+    change_parent: str = ""
+    change_decisions: dict[str, str] = Field(default_factory=dict)
+
     requirements: list[MergedRequirement] = Field(default_factory=list)
     contradictions: list[ContradictionFlag] = Field(default_factory=list)
     scope_creep_flags: list[str] = Field(default_factory=list)

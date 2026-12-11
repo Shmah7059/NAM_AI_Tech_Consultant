@@ -199,6 +199,12 @@ async def ui_save_questions(run_id: str, request: Request) -> Response:
             answers[key.removeprefix("answer_")] = str(val)
     actor = str(form.get("actor", "consultant"))
     record = await svc.save_question_answers(run_id=run_id, answers=answers, actor=actor)
+    if record.run_id != run_id:
+        return RedirectResponse(
+            f"/runs/{record.run_id}",
+            status_code=303,
+            headers={"HX-Redirect": f"/runs/{record.run_id}"},
+        )
     if request.headers.get("HX-Request") == "true":
         return await _render_workflow(
             request,
@@ -249,6 +255,12 @@ async def ui_update_estimate(run_id: str, request: Request) -> Response:
             actor=actor,
         ),
     )
+    if updated.run_id != run_id:
+        return RedirectResponse(
+            f"/runs/{updated.run_id}",
+            status_code=303,
+            headers={"HX-Redirect": f"/runs/{updated.run_id}"},
+        )
     if request.headers.get("HX-Request") == "true":
         return await _render_workflow(
             request,
@@ -311,3 +323,45 @@ async def ui_export_proposal(run_id: str, request: Request) -> Response:
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@ui_router.post("/runs/{run_id}/changes/preview", response_class=HTMLResponse)
+async def ui_preview_changes(
+    run_id: str,
+    request: Request,
+    meeting: Annotated[str, Form()],
+) -> HTMLResponse:
+    from app.scope.changes import suggest
+
+    svc = _get_service(request)
+    record = await svc.store.get_run(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    plan = await suggest(svc, record, meeting)
+    return templates.TemplateResponse(
+        request,
+        "changes.html",
+        {"request": request, "run": record, "meeting": meeting, "plan": plan},
+    )
+
+
+@ui_router.post("/runs/{run_id}/changes/apply", response_model=None)
+async def ui_apply_changes(
+    run_id: str,
+    request: Request,
+    meeting: Annotated[str, Form()],
+    plan_json: Annotated[str, Form()],
+    actor: Annotated[str, Form()] = "consultant",
+) -> Response:
+    from app.scope.changes import MatchPlan, revise
+
+    svc = _get_service(request)
+    record = await svc.store.get_run(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    try:
+        plan = MatchPlan.model_validate_json(plan_json)
+        updated = await revise(svc, record, meeting, plan, actor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(url=f"/runs/{updated.run_id}", status_code=303)

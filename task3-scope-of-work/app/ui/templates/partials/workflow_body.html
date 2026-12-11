@@ -326,3 +326,11 @@
     </section>
   {% endif %}
 </div>
+
+{% if run.approval_status == 'approved' %}
+<section><h2>Follow-up meeting</h2><form method="post" action="/runs/{{run.run_id}}/changes/preview">
+<label>Meeting 2 transcript <textarea required name="meeting"></textarea></label><button>Review suggested matches</button></form>
+<form method="get" action="/api/runs/{{run.run_id}}/export"><label>Exporter <input required name="actor"></label>
+<select name="format"><option>markdown</option><option>pdf</option><option>docx</option></select><button>Download approved proposal</button></form></section>
+{% endif %}
+{% if run.extractor and run.extractor.change_parent %}<a href="/runs/{{run.run_id}}/changes">What changed and extra quote</a>{% endif %}
