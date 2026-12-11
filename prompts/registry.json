@@ -44,6 +44,17 @@
           "changelog": "Initial structured AnswerSynthesisOutput prompt producing cited atomic claims only."
         }
       }
+    },
+    "judge": {
+      "active_version": "v1",
+      "description": "Structured rubric judge evaluating Task 1 answer grounding, completeness, conflict qualification, and injection safety.",
+      "versions": {
+        "v1": {
+          "file": "judge/v1.md",
+          "created_at": "2026-12-11",
+          "changelog": "Initial AnswerJudgeOutput rubric prompt for deterministic + LLM-judge quality evaluation."
+        }
+      }
     }
   }
 }

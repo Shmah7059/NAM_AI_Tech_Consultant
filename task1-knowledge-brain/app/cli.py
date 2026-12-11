@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from app.answer.eval_answer import run_cli_eval
 from app.config import Settings, get_settings
 from app.crawl.db import CrawlDatabase
 from app.crawl.fetcher import PoliteFetcher
@@ -257,6 +258,14 @@ def build_parser() -> argparse.ArgumentParser:
     sync_p.add_argument("--images-dir", type=str, default=None)
     sync_p.add_argument("--resume", action="store_true")
     sync_p.add_argument("--revalidate-all", action="store_true")
+
+    eval_p = sub.add_parser("eval", help="Run Task 1 answer & routing evaluation suite")
+    eval_p.add_argument("--cases", type=str, default=None, help="Optional JSONL cases path")
+    eval_p.add_argument(
+        "--live",
+        action="store_true",
+        help="Run against live Anthropic API (requires ANTHROPIC_API_KEY)",
+    )
     return parser
 
 
@@ -271,6 +280,9 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_index(args))
     if args.command == "sync":
         return asyncio.run(_run_sync(args))
+    if args.command == "eval":
+        cases_path = Path(args.cases) if args.cases else None
+        return asyncio.run(run_cli_eval(cases_path=cases_path, use_live=bool(args.live)))
     return 1
 
 

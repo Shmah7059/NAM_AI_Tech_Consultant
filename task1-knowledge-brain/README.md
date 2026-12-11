@@ -19,11 +19,14 @@ python -m venv .venv
 # Thin MCP server (stdio -> calls Task 1 REST API only)
 .\.venv\Scripts\kb-mcp.exe
 
-# Polite crawl & memory index CLI
+# Polite crawl, memory index, freshness sync & eval CLI
 .\.venv\Scripts\kb.exe crawl --limit 20 --dry-run
 .\.venv\Scripts\kb.exe crawl --limit 20
 .\.venv\Scripts\kb.exe status
 .\.venv\Scripts\kb.exe index --offline-fixture
+.\.venv\Scripts\kb.exe sync
+.\.venv\Scripts\kb.exe eval
+.\.venv\Scripts\python.exe -m app.answer.eval_answer --cases ..\evals\task1\answer_cases_v0.jsonl
 
 # Lint, strict type check, and tests
 .\.venv\Scripts\ruff.exe check .
