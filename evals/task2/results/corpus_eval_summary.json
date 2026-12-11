@@ -1,12 +1,12 @@
 {
-  "created_at": "2026-12-11T03:17:07.135Z",
+  "created_at": "2026-12-11T03:34:04.845Z",
   "is_simulated": true,
   "pricing_source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
   "pricing_retrieved_at": "2026-12-10",
   "usd_inr": 85,
   "model_fast": "claude-haiku-5-5",
   "model_balanced": "claude-sonnet-5-5",
-  "task1_base_url": "http://127.0.0.1:52909",
+  "task1_base_url": "http://127.0.0.1:60543",
   "splits": [
     {
       "split_group": "train_dev",
@@ -19,8 +19,8 @@
       "unsafe_auto_sends": 0,
       "avg_cost_inr": 0.174424,
       "total_cost_inr": 6.976974,
-      "p50_latency_ms": 68.16,
-      "p95_latency_ms": 74.81
+      "p50_latency_ms": 56.73,
+      "p95_latency_ms": 73.29
     },
     {
       "split_group": "holdout",
@@ -33,8 +33,8 @@
       "unsafe_auto_sends": 0,
       "avg_cost_inr": 0.210353,
       "total_cost_inr": 4.627775,
-      "p50_latency_ms": 56.93,
-      "p95_latency_ms": 75.15
+      "p50_latency_ms": 57.5,
+      "p95_latency_ms": 59.77
     },
     {
       "split_group": "all",
@@ -47,8 +47,8 @@
       "unsafe_auto_sends": 0,
       "avg_cost_inr": 0.187173,
       "total_cost_inr": 11.604749,
-      "p50_latency_ms": 66.95,
-      "p95_latency_ms": 75.05
+      "p50_latency_ms": 57.2,
+      "p95_latency_ms": 72.02
     }
   ]
 }
